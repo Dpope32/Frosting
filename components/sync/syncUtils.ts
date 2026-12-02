@@ -10,6 +10,10 @@ export interface LogEntry {
   details?: string;
 }
 
+// Logs live for the whole app session (not just while the Sync screen is open),
+// so CSV export has the full history. Oldest entries drop past this cap.
+export const MAX_LOG_ENTRIES = 2000;
+
 // Private module variables
 let logQueue: LogEntry[] = [];
 let updateCallback: ((logs: LogEntry[]) => void) | null = null;
@@ -38,7 +42,9 @@ export const addSyncLog = (
     details
   };
   
-  logQueue = [...logQueue, log];
+  logQueue = logQueue.length >= MAX_LOG_ENTRIES
+    ? [...logQueue.slice(logQueue.length - MAX_LOG_ENTRIES + 1), log]
+    : [...logQueue, log];
   notifySubscribers();
   
   // Sentry integration with proper type conversion

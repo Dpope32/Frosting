@@ -6,9 +6,26 @@ import { Platform } from 'react-native';
 import { portfolioData, updatePortfolioData } from '../utils/Portfolio';
 import { StorageUtils, createPersistStorage } from '../store/AsyncStorage';
 import ProxyServerManager from '../utils/ProxyServerManager';
-import { Stock } from '@/types/stocks'; 
+import { Stock } from '@/types/stocks';
+import { createOncePerKey } from '@/sync/syncDiagnostics';
 
 const getAddSyncLog = () => require('@/components/sync/syncUtils').addSyncLog;
+
+// Price/history request failures used to reach only the dev console, so on a phone the Asset
+// Tracker silently fell back to cached prices (0.00% today, N/A returns). Log each distinct failure
+// once per session to the sync log, where the CSV export can capture it.
+const shouldLogMarketFailure = createOncePerKey();
+const logMarketDataFailure = (kind: 'price' | 'history' | 'earliest', symbol: string, url: string, error: unknown) => {
+  const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  if (!shouldLogMarketFailure(`${kind}:${symbol}:${reason}`)) return;
+  try {
+    getAddSyncLog()(
+      `📈 Asset Tracker ${kind} request failed for ${symbol} [${Platform.OS}] – ${reason}`,
+      'warning',
+      url
+    );
+  } catch { /* logging must never break the price query */ }
+};
 
 // Separate interface for persisted data (only data, no methods)
 interface PortfolioPersistedState {
@@ -395,10 +412,11 @@ export const usePortfolioQuery = () => {
         const allSymbols = [...new Set([...portfolioSymbols, ...watchlistSymbols])];
         
         const requests = allSymbols.map(async symbol => {
+          let url = '';
           try {
             // Get the appropriate URL based on platform and proxy server status
             const directUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d`;
-            const url = Platform.OS === 'web'
+            url = Platform.OS === 'web'
               ? await ProxyServerManager.getApiUrl(`yahoo-finance/${symbol}`, directUrl)
               : directUrl;
             
@@ -449,6 +467,7 @@ export const usePortfolioQuery = () => {
           } catch (error) {
             const cached = cachedPrices ?? {};
             if (__DEV__) console.error(`[PortfolioStore] Error fetching ${symbol}:`, error);
+            logMarketDataFailure('price', symbol, url, error);
             return { 
               symbol, 
               price: cached[symbol] || 0,
@@ -682,12 +701,12 @@ const fetchHistoricalDataWithEarliest = async (
 
 // Helper function to fetch regular historical data (1w, 1m, 3m, 6m, 1y, ytd)
 const fetchRegularHistoricalData = async (symbol: string): Promise<{ '1d': number | null;'1w': number | null; '1m': number | null; '3m': number | null; '6m': number | null; '1y': number | null; 'ytd': number | null }> => {
+  let url = '';
   try {
     // Get the appropriate URL based on platform and proxy server status
     // Use 1d interval with range=1y to get more granular data
     const directUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1y`;
-    let url;
-    
+
     if (Platform.OS === 'web') {
       // For web, we need to use the proxy server
       url = await ProxyServerManager.getApiUrl(`yahoo-finance-history/${symbol}?interval=1d&range=1y`, directUrl);
@@ -768,6 +787,7 @@ const fetchRegularHistoricalData = async (symbol: string): Promise<{ '1d': numbe
     };
   } catch (error) {
     console.error(`[fetchRegularHistoricalData] Error for ${symbol}:`, error);
+    logMarketDataFailure('history', symbol, url, error);
     return { 
       '1d': null,
       '1w': null, 
@@ -782,11 +802,11 @@ const fetchRegularHistoricalData = async (symbol: string): Promise<{ '1d': numbe
 
 // Helper function to fetch the earliest available price data
 const fetchEarliestData = async (symbol: string): Promise<number | null> => {
+  let url = '';
   try {
     // Get the earliest data using max range and monthly interval
     const directUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1mo&range=max`;
-    let url;
-    
+
     if (Platform.OS === 'web') {
       // For web, use the proxy server
       url = await ProxyServerManager.getApiUrl(`yahoo-finance-history/${symbol}?interval=1mo&range=max`, directUrl);
@@ -832,6 +852,7 @@ const fetchEarliestData = async (symbol: string): Promise<number | null> => {
     return null;
   } catch (error) {
     console.error(`[fetchEarliestData] Error for ${symbol}:`, error);
+    logMarketDataFailure('earliest', symbol, url, error);
     if (error instanceof Error) {
       console.error(`[fetchEarliestData] Error message: ${error.message}`);
     }

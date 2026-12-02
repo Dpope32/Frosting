@@ -1,5 +1,17 @@
 export const CHANGELOG = [
   {
+    version: '1.2.81',
+    date: '2026-12-02',
+    notes: 'Sync Fixes',
+    bullets: [
+      'Tap anywhere on the startup sync screen to keep syncing in the background',
+      'New CSV button in Sync Logs exports the full log',
+      "Sync no longer brings back deleted items from an old server copy: the first sync sends this device's data up instead",
+      "Sync reconnects after a network change, and explains Chrome's local network permission on web",
+      'Asset Tracker now logs why a price fails to load',
+    ],
+  },
+  {
     version: '1.2.80',
     date: '2026-04-05',
     notes: 'Happy Easter!',

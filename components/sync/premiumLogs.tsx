@@ -5,11 +5,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { useUserStore } from '@/store';
 import { baseSpacing, fontSizes, cardRadius, getColors } from '@/components/sync/sharedStyles';
-import { addSyncLog, clearLogQueue, setLogUpdateCallback } from '@/components/sync/syncUtils';
+import { addSyncLog, setLogUpdateCallback } from '@/components/sync/syncUtils';
 import { isIpad } from '@/utils';
 import { DebouncedInput } from '@/components/shared/debouncedInput';
 import { useProjectStore as useTaskStore } from '@/store/ToDo';
 import { pullLatestSnapshot } from '@/sync/snapshotPushPull';
+import { exportLogsCsv } from '@/sync/exportLogsCsv';
 
 interface PremiumLogsProps {
   isLoading: boolean;
@@ -64,7 +65,12 @@ export const PremiumLogs = ({
     return Math.min(width - baseSpacing * 2, 350);
   }, [width]);
   
+  // five action buttons have to fit a ~320pt phone row
+  const buttonWidth = wideMode
+    ? { debug: 80, pull: 60, export: 70, csv: 56, clear: 60 }
+    : { debug: 62, pull: 48, export: 60, csv: 44, clear: 50 };
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
   const [autoScroll, setAutoScroll] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -132,10 +138,10 @@ export const PremiumLogs = ({
     }, {} as Record<string, number>);
   }, [syncLogs]);
 
-  // Clean up logs when component unmounts
+  // Detach from log updates when unmounting. The queue itself is kept (capped in
+  // syncUtils) so startup/background sync logs are still there for CSV export.
   useEffect(() => {
     return () => {
-      clearLogQueue();
       setLogUpdateCallback(null);
     };
   }, []);
@@ -244,7 +250,7 @@ export const PremiumLogs = ({
           gap={wideMode ? 0 : baseSpacing}
         >
           <XStack 
-            gap={wideMode ? 16 : 10} 
+            gap={wideMode ? 16 : 8} 
             alignItems="center"
             flexShrink={0}
           >
@@ -252,13 +258,13 @@ export const PremiumLogs = ({
               onPress={() => {
                 useTaskStore.getState().debugSyncState();
               }}
-              style={{ paddingHorizontal: 8, paddingVertical: 4, backgroundColor: 'transparent', borderRadius: 12, borderWidth: 1, borderColor: isDark ? "rgba(255, 255, 255, 0.6)" : "rgba(0, 0, 0, 0.6)",  width: 80, alignItems: 'center', justifyContent: 'center' }}
+              style={{ paddingHorizontal: 8, paddingVertical: 4, backgroundColor: 'transparent', borderRadius: 12, borderWidth: 1, borderColor: isDark ? "rgba(255, 255, 255, 0.6)" : "rgba(0, 0, 0, 0.6)",  width: buttonWidth.debug, alignItems: 'center', justifyContent: 'center' }}
             >
               <Text fontFamily="$body"  fontSize={wideMode ? 15 : 14} color={colors.text}>Debug</Text>
             </TouchableOpacity>
             <TouchableOpacity 
               onPress={() => {
-                pullLatestSnapshot().catch((err: any) => 
+                pullLatestSnapshot({ trigger: 'manual' }).catch((err: any) => 
                   addSyncLog('Manual pull failed', 'error', err.message)
                 );
               }}
@@ -269,7 +275,7 @@ export const PremiumLogs = ({
                 borderRadius: 12, 
                 borderWidth: 1, 
                 borderColor: colors.accent,  
-                width: 60, 
+                width: buttonWidth.pull, 
                 alignItems: 'center', 
                 justifyContent: 'center' 
               }}
@@ -286,7 +292,7 @@ export const PremiumLogs = ({
             <TouchableOpacity 
               onPress={exportLogs}
               disabled={isExporting}
-              style={{ opacity: isExporting ? 0.5 : 1, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: 'transparent', borderRadius: 12, borderWidth: 1, borderColor: colors.accent,  width: 70, alignItems: 'center', justifyContent: 'center' }}
+              style={{ opacity: isExporting ? 0.5 : 1, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: 'transparent', borderRadius: 12, borderWidth: 1, borderColor: colors.accent,  width: buttonWidth.export, alignItems: 'center', justifyContent: 'center' }}
             >
               <Text 
                 color={isExporting ? colors.subtext : colors.accent} 
@@ -297,7 +303,29 @@ export const PremiumLogs = ({
                 {isExporting ? 'Exporting...' : 'Export'}
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={clearLogs} style={{ paddingHorizontal: 8, paddingVertical: 4, backgroundColor: 'transparent', borderRadius: 12, borderWidth: 1, borderColor: colors.error, width: 60, alignItems: 'center', justifyContent: 'center' }}>
+            <TouchableOpacity
+              onPress={async () => {
+                setIsExportingCsv(true);
+                try {
+                  await exportLogsCsv();
+                } finally {
+                  setIsExportingCsv(false);
+                }
+              }}
+              disabled={isExportingCsv}
+              accessibilityLabel="Export all logs as CSV"
+              style={{ opacity: isExportingCsv ? 0.5 : 1, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: 'transparent', borderRadius: 12, borderWidth: 1, borderColor: colors.accent, width: buttonWidth.csv, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Text 
+                color={isExportingCsv ? colors.subtext : colors.accent} 
+                fontFamily="$body" 
+                fontWeight="500" 
+                fontSize={wideMode ? 15 : 14}
+              >
+                CSV
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={clearLogs} style={{ paddingHorizontal: 8, paddingVertical: 4, backgroundColor: 'transparent', borderRadius: 12, borderWidth: 1, borderColor: colors.error, width: buttonWidth.clear, alignItems: 'center', justifyContent: 'center' }}>
               <Text 
                 color={colors.error} 
                 fontFamily="$body" 

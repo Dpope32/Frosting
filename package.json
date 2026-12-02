@@ -13,7 +13,7 @@
     "web": "expo start --web",
     "web-dev": "node ./scripts/start-web-dev.js",
     "web-dev-clear": "npx expo start --clear --web && node start-web-dev.js",
-    "proxy": "node proxyServer.js",
+    "proxy": "node scripts/proxyServer.js",
     "test": "jest --watchAll",
     "lint": "expo lint",
     "windows": "react-native run-windows",

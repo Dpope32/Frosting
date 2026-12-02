@@ -2,9 +2,9 @@
 // File: sync/pocketSync.ts
 // Purpose: PocketBase connectivity helpers + log exporter.
 // Notes:
-// • Normalises env URL – adds :8090 if missing.
-// • Accepts 200, 401, or 404 from /api/health as "alive" (older PB builds).
-// • Falls back to LAN IP if Tailscale URL fails.
+// • URL selection lives in sync/pbUrlResolver.ts: a server only counts when
+//   /api/health returns PocketBase's JSON, bare Tailscale hosts also try /pb,
+//   candidates are probed in parallel and the winner is cached.
 // • All changes JS-only, no native rebuild required.
 // • Gracefully handles simulator/dev mode PocketBase import failures
 // ===============================================
@@ -14,6 +14,13 @@ import { useUserStore } from '@/store'
 import * as Sentry from '@sentry/react-native'
 import { LogEntry } from '@/components/sync/syncUtils'
 import { Platform } from 'react-native'
+import {
+  createPocketBaseUrlResolver,
+  expandCandidateUrls,
+  healthUrlFor,
+  isProxyBaseUrl,
+  probePocketBase,
+} from './pbUrlResolver'
 
 let debug = true;
 const getAddSyncLog = () => {
@@ -22,67 +29,27 @@ const getAddSyncLog = () => {
   }
   return () => {};
 }
-const DEFAULT_PORT = 8090
 
 const isSimulatorOrDev = (): boolean => {
   if (__DEV__) { return true}
-  if (Platform.OS === 'ios' || Platform.OS === 'android') { return false}
   return false;
 };
 
-const withPort = (raw?: string): string | undefined => {
-  if (!raw) return undefined;
-  const url = raw.replace(/\/$/, '');
-  const hasPort = /:\d+$/.test(url);
-  const isPlainHttp = url.startsWith('http://');
-  return hasPort || !isPlainHttp ? url : `${url}:${DEFAULT_PORT}`;
-};
+// Web builds also try the Vercel proxy, which forwards to PocketBase server-side.
+const PROXY_BASE_URL = 'https://kaiba.vercel.app/api/proxy/pb';
 
-const CANDIDATE_URLS = (Platform.OS === 'web' 
-  ? [
-      'https://kaiba.vercel.app/api/proxy/pb',
-      withPort(process.env.EXPO_PUBLIC_POCKETBASE_URL),
-      withPort(process.env.EXPO_PUBLIC_PB_LAN),
-      withPort(process.env.EXPO_PUBLIC_PB_URL),
-    ]
-  : [
-      withPort(process.env.EXPO_PUBLIC_POCKETBASE_URL), 
-      withPort(process.env.EXPO_PUBLIC_PB_LAN),
-      withPort(process.env.EXPO_PUBLIC_PB_URL),
-    ]
-).filter(Boolean).filter((url, index, array) => array.indexOf(url) === index) as string[];
+const CANDIDATE_URLS = expandCandidateUrls([
+  ...(Platform.OS === 'web' ? [PROXY_BASE_URL] : []),
+  process.env.EXPO_PUBLIC_POCKETBASE_URL,
+  process.env.EXPO_PUBLIC_PB_LAN,
+  process.env.EXPO_PUBLIC_PB_URL,
+]);
 
+// Kept for API compatibility; dev builds skip sync entirely (see isSimulatorOrDev).
+export const setUseDevPocketSync = (_enabled: boolean) => {};
 
-const CANDIDATE_URLS_DEV = (Platform.OS === 'web' 
-  ? [
-      'https://kaiba.vercel.app/api/proxy/pb',
-      withPort(process.env?.EXPO_PUBLIC_POCKETBASE_URL),
-      withPort(process.env?.EXPO_PUBLIC_PB_LAN),
-      withPort(process.env?.EXPO_PUBLIC_PB_URL),
-    ]
-  : [
-      withPort(process.env?.EXPO_PUBLIC_POCKETBASE_URL), 
-      withPort(process.env?.EXPO_PUBLIC_PB_LAN),
-      withPort(process.env?.EXPO_PUBLIC_PB_URL),
-    ]
-).filter(Boolean).filter((url, index, array) => array.indexOf(url) === index) as string[];
-
-const parseBooleanEnv = (val?: string): boolean => val === '1' || val === 'true' || val === 'TRUE';
-let USE_DEV_PB_CANDIDATES = false;
-try {
-  const envVal = typeof process !== 'undefined' && process?.env?.EXPO_PUBLIC_PB_USE_DEV_URLS;
-  if (typeof envVal === 'string') { USE_DEV_PB_CANDIDATES = parseBooleanEnv(envVal)}
-} catch {}
-
-export const setUseDevPocketSync = (enabled: boolean) => {USE_DEV_PB_CANDIDATES = enabled}
-
-const ACTIVE_CANDIDATE_URLS = USE_DEV_PB_CANDIDATES ? CANDIDATE_URLS_DEV : CANDIDATE_URLS;
-
-const HEALTH_TIMEOUT = Platform.OS === 'web' ? 3000 : 8000  
-const HEALTH_TIMEOUT_RETRY = Platform.OS === 'web' ? 4000 : 12000  
-const HEALTH_PATH = '/api/health'
-const MAX_RETRIES = Platform.OS === 'web' ? 1 : 3
-const RETRY_DELAY_BASE = 500  
+// One entry per attempt: network errors / timeouts retry with the next value.
+const HEALTH_TIMEOUTS_MS = Platform.OS === 'web' ? [3000, 4000] : [5000, 8000];
 
 export type PocketBaseType = import('pocketbase').default
 
@@ -98,98 +65,65 @@ export const checkNetworkConnectivity = async (): Promise<boolean> => {
     clearTimeout(timeout)
     return true
   } catch (err) {
-    Sentry.captureException(err)
+    // Being offline is an expected state (every push/pull probes this), not an exception —
+    // keep it as context on any real error instead of a standalone Sentry event.
+    Sentry.addBreadcrumb({
+      category: 'sync',
+      message: 'Connectivity probe failed',
+      level: 'warning',
+      data: { error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) },
+    })
     if (Platform.OS === 'web') {return true}
     return false
   }
 }
 
-
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-const testUrlWithRetries = async (baseUrl: string): Promise<boolean> => {
-  const isProxyUrl = baseUrl.includes('/api/proxy/pb');
-  const url = isProxyUrl ? `${baseUrl}/health` : `${baseUrl}${HEALTH_PATH}`;
-  
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    if (await testSingleUrl(url, attempt)) {
-      return true;
-    }
-    if (attempt < MAX_RETRIES) {
-      const delay = RETRY_DELAY_BASE * Math.pow(2, attempt);
-      await sleep(delay);
-    }
-  }
-  
-  getAddSyncLog()(`❌ ${baseUrl} failed after ${MAX_RETRIES + 1} attempts`, 'error');
-  return false;
-};
-
-
-const testSingleUrl = async (url: string, retryCount: number = 0): Promise<boolean> => {
-  const isRetry = retryCount > 0;
-  const timeout = isRetry ? HEALTH_TIMEOUT_RETRY : HEALTH_TIMEOUT;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeout);
-
-  try {
-    
-    let res = await fetch(url, { 
-      method: 'GET', 
-      signal: ctrl.signal,
-      headers: Platform.OS === 'ios' ? {
-        'Cache-Control': 'no-cache',
-        'Pragma': 'no-cache',
-        'User-Agent': 'KaibaApp/1.0 iOS'
-      } : {}
+const pbUrlResolver = createPocketBaseUrlResolver({
+  candidates: CANDIDATE_URLS,
+  probe: async (baseUrl) => {
+    const result = await probePocketBase(baseUrl, {
+      timeoutsMs: HEALTH_TIMEOUTS_MS,
+      headers: Platform.OS === 'ios' ? { 'Cache-Control': 'no-cache', Pragma: 'no-cache' } : undefined,
     });
-    
-    if (res.status === 405) {
-      res = await fetch(url, { 
-        method: 'HEAD', 
-        signal: ctrl.signal,
-        headers: Platform.OS === 'ios' ? {
-          'Cache-Control': 'no-cache',
-          'Pragma': 'no-cache',
-          'User-Agent': 'KaibaApp/1.0 iOS'
-        } : {}
-      });
-    }
-    
-    clearTimeout(timer);
+    getAddSyncLog()(
+      `${result.ok ? '🟢' : '⚪'} [${Platform.OS}] ${healthUrlFor(baseUrl)} → ${result.reason} (${result.ms}ms)`,
+      'verbose'
+    );
+    return result;
+  },
+});
 
-    if (res.status === 200 || res.status === 401 || res.status === 404) {
-      return true;
-    }
-    getAddSyncLog()(`....uhoh.....${url} -> ${res.status} (unexpected status)`, 'warning');
-    return false;
-    
-  } catch (e: any) {
-    clearTimeout(timer);
-    const errorMsg = e.name === 'AbortError' ? 'timeout' : e.message || 'unknown error';
-    
-    if (Platform.OS === 'ios') { getAddSyncLog()(`📱 iOS error for ${url}: ${e.name} - ${errorMsg}`, 'warning')}
-    if (e.stack) { getAddSyncLog()(`📱 iOS error stack: ${e.stack.split('\n')[0]}`, 'verbose')}
-    if (Platform.OS !== 'ios') { getAddSyncLog()(`❌ Network error with ${url}`, 'error', errorMsg)}
-    return false;
-  }
-};
+// Call when a request to the chosen server fails at the network level (no HTTP status),
+// so the next sync re-probes instead of reusing a dead URL for the rest of the cache window.
+export const invalidatePocketBaseUrl = (): void => pbUrlResolver.reset();
 
-export const getPocketBase = async (): Promise<PocketBaseType> => {
+export interface GetPocketBaseOptions {
+  // bypass the cached URL / failure cooldown (manual actions like the Pull button)
+  fresh?: boolean;
+}
+
+export const getPocketBase = async (options: GetPocketBaseOptions = {}): Promise<PocketBaseType> => {
   if (isSimulatorOrDev()) {
     throw new Error('SKIP_SYNC_SILENTLY');
   }
-  let selected: string | undefined;
-  for (const baseUrl of ACTIVE_CANDIDATE_URLS) {
-    if (await testUrlWithRetries(baseUrl)) {
-      selected = baseUrl;
-      break;
-    }
-  }
+  const { url: selected, results, cached } = await pbUrlResolver.resolve({ fresh: options.fresh });
   if (!selected) {
-    const errorMsg = `All PocketBase URLs failed after ${MAX_RETRIES + 1} attempts each`;
-      getAddSyncLog()(`❌ ${errorMsg}`, 'error');
+    if (!cached) {
+      const summary = results.map(r => `${r.url} → ${r.reason}`).join('\n');
+      getAddSyncLog()(
+        `❌ No reachable PocketBase server (${results.length} URL${results.length === 1 ? '' : 's'} tried)`,
+        'error',
+        `${summary || 'No PocketBase URLs configured'}\n\nThe sync server is only reachable from devices on the Tailscale network.` +
+          (Platform.OS === 'web'
+            ? ` In Chrome, this site also needs the "Local network access" permission (site settings), or requests to the Tailscale address hang until they time out.`
+            : '')
+      );
+    }
     throw new Error('SKIP_SYNC_SILENTLY');
+  }
+  if (!cached) {
+    const winner = results.find(r => r.url === selected);
+    getAddSyncLog()(`🔗 Using PocketBase at ${selected}${winner ? ` (${winner.ms}ms)` : ''}`, 'info');
   }
 
   let pb;
@@ -209,7 +143,7 @@ export const getPocketBase = async (): Promise<PocketBaseType> => {
     throw new Error('SKIP_SYNC_SILENTLY');
   }
   
-  const isProxyUrl = selected.includes('/api/proxy/pb');
+  const isProxyUrl = isProxyBaseUrl(selected);
   
   pb.beforeSend = function (url, options) {
     const controller = new AbortController();

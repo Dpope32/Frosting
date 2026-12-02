@@ -1,7 +1,7 @@
 // components/home/InitialSyncIndicator.tsx
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { Platform, Animated, View, Modal } from 'react-native';
+import { Platform, Animated, View, Modal, Pressable, StyleSheet } from 'react-native';
 import { YStack, XStack, Text, Stack, isWeb, Spinner } from 'tamagui';
 import { useUserStore, useRegistryStore } from '@/store';
 import { isIpad } from '@/utils';
@@ -21,23 +21,21 @@ interface InitialSyncIndicatorProps {
 }
 
 export function InitialSyncIndicator({ isDark }: InitialSyncIndicatorProps) {
-  // Check if user store is hydrated
+  // All hooks run unconditionally (an early return before them breaks the rules of hooks
+  // when `hydrated` flips); visibility is folded into shouldShow instead.
   const userHydrated = useUserStore(s => s.hydrated);
-  
-  // Early return if user store not hydrated - this prevents crashes
-  if (!userHydrated) {
-    return null;
-  }
-  
   const premium = useUserStore(s => s.preferences?.premium === true);
   const isInitialSyncInProgress = useRegistryStore(s => s.isInitialSyncInProgress);
+  const overlayDismissed = useRegistryStore(s => s.initialSyncOverlayDismissed);
+  const dismissOverlay = useRegistryStore(s => s.dismissInitialSyncOverlay);
   const primaryColor = useUserStore(s => s.preferences?.primaryColor) || '#007AFF';
   
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const [dots, setDots] = useState('');
   const isComponentMounted = useRef(true); // For interval cleanup
 
-  const shouldShow = premium && isInitialSyncInProgress;
+  // Tapping anywhere hides the overlay; the sync itself keeps running in the background.
+  const shouldShow = userHydrated && premium && isInitialSyncInProgress && !overlayDismissed;
 
   // Defensive: ensure isIpad() always returns a boolean
   const isIpadDevice = !!isIpad(); 
@@ -61,7 +59,7 @@ export function InitialSyncIndicator({ isDark }: InitialSyncIndicatorProps) {
     const animation = Animated.timing(fadeAnim, {
       toValue: 1,
       duration: 300,
-      useNativeDriver: true,
+      useNativeDriver: !isWeb,
     });
     animation.start();
     return () => {
@@ -105,8 +103,7 @@ export function InitialSyncIndicator({ isDark }: InitialSyncIndicatorProps) {
 
   const backgroundColor = isDark ? "rgba(14, 14, 15, 0.75)" : "rgba(0, 0, 0, 0.35)";
 
-  const ContentComponent = () => {
-    return (
+  const content = (
       <XStack alignItems="center" justifyContent="center" gap="$3" paddingVertical="$2">
         <Spinner 
           size="large" 
@@ -132,14 +129,34 @@ export function InitialSyncIndicator({ isDark }: InitialSyncIndicatorProps) {
           >
             Pulling latest data from your devices
           </Text>
+          <Text
+            fontFamily="$body"
+            fontSize={isWeb ? 12 : 10}
+            color="$color"
+            opacity={0.5}
+            marginTop="$1"
+          >
+            {isWeb ? 'Click' : 'Tap'} anywhere to continue in the background
+          </Text>
         </YStack>
       </XStack>
-    );
-  };
+  );
 
   return (
-    <Modal visible={shouldShow} transparent animationType="none" statusBarTranslucent>
+    <Modal
+      visible={shouldShow}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={dismissOverlay}
+    >
       <Animated.View style={animatedViewStyle}>
+      <Pressable
+        onPress={dismissOverlay}
+        accessibilityRole="button"
+        accessibilityLabel="Continue syncing in the background"
+        style={[StyleSheet.absoluteFill, isWeb ? ({ cursor: 'pointer' } as any) : null]}
+      >
       {Platform.OS === 'web' || !BlurView ? (
         <Stack
           position="absolute"
@@ -168,7 +185,7 @@ export function InitialSyncIndicator({ isDark }: InitialSyncIndicatorProps) {
               maxWidth: safeMaxWidth,
             }}
           >
-            <ContentComponent />
+            {content}
           </Stack>
         </Stack>
       ) : (
@@ -199,10 +216,11 @@ export function InitialSyncIndicator({ isDark }: InitialSyncIndicatorProps) {
             width: safeWidth, 
             maxWidth: safeMaxWidth, 
           }}>
-            <ContentComponent />
+            {content}
           </View>
         </BlurView>
       )}
+      </Pressable>
     </Animated.View>
     </Modal>
   );

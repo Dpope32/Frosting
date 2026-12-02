@@ -1,6 +1,8 @@
 // utils/ProxyServerManager.ts
 import { Platform } from 'react-native';
 
+const DEPLOYED_PROXY_BASE_URL = 'https://kaiba.vercel.app/api/proxy';
+
 class ProxyServerManagerClass {
   private isServerRunning: boolean = false;
   private serverCheckPromise: Promise<boolean> | null = null;
@@ -57,11 +59,11 @@ class ProxyServerManagerClass {
     const isRunning = await this.isRunning();
     if (isRunning) {
       return `http://localhost:3000/api/${endpoint}`;
-    } else {
-      console.warn(`Proxy server not running. Some features may not work correctly.`);
-      return directUrl;
     }
-}
+    // Browsers block direct calls to Yahoo etc. (no CORS headers), so without the local proxy
+    // use the deployed one: it allows any origin, including the dev server on localhost.
+    return `${DEPLOYED_PROXY_BASE_URL}/${endpoint}`;
+  }
 
   private async checkServerStatus(): Promise<boolean> {
     try {
@@ -95,10 +97,9 @@ class ProxyServerManagerClass {
   private showServerNotRunningWarning() {
     if (Platform.OS === 'web') {
       console.warn(
-        '%c[ProxyServerManager] Proxy server not detected! ⚠️\n' +
-        'Some features may not work correctly due to CORS restrictions.\n' +
-        'To enable all features, start the proxy server with:\n' +
-        '> node proxyServer.js',
+        '%c[ProxyServerManager] Local proxy server not detected, using ' + DEPLOYED_PROXY_BASE_URL + ' ⚠️\n' +
+        'To use a local proxy instead, start it with:\n' +
+        '> npm run proxy',
         'background: #FFC107; color: black; padding: 2px 4px; border-radius: 2px;'
       );
     }

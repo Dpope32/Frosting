@@ -27,6 +27,8 @@ interface RegistryState {
   stocksLastUpdated: number;
   workspaceId?: string | null;
   isInitialSyncInProgress: boolean;
+  // user tapped the "Syncing with workspace" overlay away; sync keeps running in the background
+  initialSyncOverlayDismissed: boolean;
   initialSyncStartTime: number | null;
   snapshotSizeCache: {
     mb: number;
@@ -52,6 +54,7 @@ interface RegistryState {
   setWorkspaceId: (id: string | null) => void;
   startInitialSync: () => void;
   completeInitialSync: () => void;
+  dismissInitialSyncOverlay: () => void;
   setSnapshotSizeCache: (sizeData: {
     mb: number;
     gb: number;
@@ -80,6 +83,7 @@ export const useRegistryStore = create<RegistryState>((set, get) => {
     syncStatus: 'idle',
     notificationStatus: 'unavailable',
     isInitialSyncInProgress: false,
+    initialSyncOverlayDismissed: false,
     initialSyncStartTime: null,
     stocksLastUpdated: 0,
     workspaceId: null,
@@ -322,6 +326,7 @@ export const useRegistryStore = create<RegistryState>((set, get) => {
       const startTime = Date.now();
       set({ 
         isInitialSyncInProgress: true, 
+        initialSyncOverlayDismissed: false,
         initialSyncStartTime: startTime 
       });
     },
@@ -332,9 +337,16 @@ export const useRegistryStore = create<RegistryState>((set, get) => {
       const duration = initialSyncStartTime ? endTime - initialSyncStartTime : 0;
       set({ 
         isInitialSyncInProgress: false, 
+        initialSyncOverlayDismissed: false,
         initialSyncStartTime: null 
       });
 
+    },
+
+    dismissInitialSyncOverlay: () => {
+      if (!get().isInitialSyncInProgress || get().initialSyncOverlayDismissed) return;
+      set({ initialSyncOverlayDismissed: true });
+      addSyncLog('⏭️ Startup sync moved to the background (overlay dismissed)', 'info');
     },
     
     syncOnboardingWithUser: () => {

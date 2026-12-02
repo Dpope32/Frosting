@@ -3,15 +3,18 @@
  */
 
 declare module '@/sync/snapshotPushPull' {
+  export type SyncTrigger = import('@/sync/syncDiagnostics').SyncTrigger;
+  export type SyncRunOptions = import('@/sync/syncDiagnostics').SyncRunOptions;
+
   /**
    * Push the encrypted state snapshot to PocketBase server
    */
-  export function pushSnapshot(): Promise<void>;
+  export function pushSnapshot(options?: SyncRunOptions): Promise<void>;
   
   /**
    * Pull the latest snapshot from PocketBase server and apply it
    */
-  export function pullLatestSnapshot(): Promise<void>;
+  export function pullLatestSnapshot(options?: SyncRunOptions): Promise<void>;
 }
 
 declare module '@/sync/registrySyncManager' {
