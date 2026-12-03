@@ -31,7 +31,7 @@ export default function Onboarding() {
     username: '',
     profilePicture: '',
     primaryColor: isDark ? '#6B7280' : '#1976D2',  
-    backgroundStyle: 'wallpaper-Abstract',
+    backgroundStyle: 'wallpaper-augustus',
     zipCode: '',
   })
   const [wallpapersPreloaded, setWallpapersPreloaded] = useState(false);

@@ -1,10 +1,6 @@
 import { Platform } from "react-native";
-import Constants from 'expo-constants';
-
-//const S3_URL = process.env.EXPO_PUBLIC_S3_BUCKET_URL;
-
-// Use Constants.expoConfig with fallback to environment variable
-const S3_URL = Constants.expoConfig?.extra?.s3BucketUrl || process.env?.EXPO_PUBLIC_S3_BUCKET_URL 
+import { Asset } from 'expo-asset';
+import { WALLPAPER_ASSETS, WALLPAPER_KEY_PREFIX } from './wallpaperAssets';
 
 export interface S3Wallpaper { 
   name: string; 
@@ -43,39 +39,14 @@ export const isImagePreloaded = (uri: string): boolean => {
 };
 
 export const getWallpapers = (): S3Wallpaper[] => {
-  
-  const commonWallpapers = [
-    'Abstract.jpg',
-    'Aesthetic.jpg',
-    'Dreams.jpg',
-    'Fusion.jpg',
-    'Spring.jpg',
-    'jfk.jpg', 
-  ];
-  
-  const platformSpecific = Platform.OS === 'web' 
-    ? ['fog.jpg', 'lannister.jpg', 'solitude.jpg', 'stanczyk.png', 'clouds.png'] // Web only
-    : ['dark-statue.png', 'statue.png', 'girl.png', 'man.png']; // Mobile only
-  
-  const wallpapers = [...commonWallpapers, ...platformSpecific];
-  
-  return wallpapers.map(filename => {
-    const uri = `${S3_URL}/wallpapers/${filename}`;
-    const name = filename.split('.')[0];
-    const wallpaperKey = `wallpaper-${name}`;
-    
-    
-    if (Platform.OS === 'web') {
-      preloadImage(uri).catch(err => 
-        console.error(`[S3Service] Error preloading ${uri}:`, err)
-      );
-    }
-    
-    return {
-      name: wallpaperKey,
-      uri
-    };
-  });
+  // Pure: listing wallpapers must not trigger network requests. constants/Backgrounds.ts calls this
+  // at module load. Wallpapers are bundled with the app (see wallpaperAssets.ts); `uri` is the
+  // resolved asset URL (the served file on web). Native copies the asset into WALLPAPER_DIR via
+  // WallpaperStore.cacheWallpaper, which looks the module up by key.
+  return Object.entries(WALLPAPER_ASSETS).map(([name, module]) => ({
+    name: `${WALLPAPER_KEY_PREFIX}${name}`,
+    uri: Asset.fromModule(module).uri,
+  }));
 };
 
 export const preloadAllWallpapers = async (): Promise<void> => {

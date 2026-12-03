@@ -41,6 +41,7 @@ export * from './holidayService';
 export * from './crm/peopleService';
 export * from './premiumService';
 export * from './s3Service';
+export * from './wallpaperAssets';
 export * from './crm/shareService';
 export * from './syncServices';
 export * from './tasks/taskService';

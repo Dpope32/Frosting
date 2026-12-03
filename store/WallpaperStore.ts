@@ -4,7 +4,8 @@ import * as FileSystem from 'expo-file-system';
 import { Platform } from 'react-native';
 import { createPersistStorage } from './AsyncStorage';
 import * as Sentry from '@sentry/react-native';
-import { getWallpapers } from '@/services';
+import { Asset } from 'expo-asset';
+import { getWallpapers, getWallpaperModule } from '@/services';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { WALLPAPER_DIR, LAST_APP_VERSION_KEY } from '@/constants';
@@ -131,6 +132,13 @@ export const useWallpaperStore = create<WallpaperStore>()(
       },
       
       getCachedWallpaper: async (wallpaperName: string) => {
+        // On web a bundled wallpaper is just a served file: always use the current asset URL rather than
+        // a persisted one, which goes stale when the bundle's content hash changes.
+        if (Platform.OS === 'web') {
+          const bundledModule = getWallpaperModule(wallpaperName);
+          if (bundledModule !== undefined) return Asset.fromModule(bundledModule).uri;
+        }
+
         const { cache } = get();
         const cachedPath = cache[wallpaperName];
         
@@ -219,10 +227,24 @@ export const useWallpaperStore = create<WallpaperStore>()(
               },
             });
             
-            const downloadResult = await FileSystem.downloadAsync(remoteUri, localUri);
-            
-            if (downloadResult.status !== 200) {
-              throw new Error(`Download failed with status ${downloadResult.status}`);
+            const bundledModule = getWallpaperModule(wallpaperName);
+            if (bundledModule !== undefined) {
+              // Bundled wallpaper: resolve the packaged asset to a local file and copy it, no network involved.
+              const asset = Asset.fromModule(bundledModule);
+              await asset.downloadAsync();
+              if (!asset.localUri) {
+                throw new Error(`Bundled wallpaper has no local file: ${wallpaperName}`);
+              }
+              await FileSystem.copyAsync({ from: asset.localUri, to: localUri });
+            } else {
+              const downloadResult = await FileSystem.downloadAsync(remoteUri, localUri);
+
+              if (downloadResult.status !== 200) {
+                // downloadAsync saves the response body even for errors (e.g. S3's XML 404 page).
+                // Remove it, or the next call sees `exists` and caches the error page as the wallpaper.
+                await FileSystem.deleteAsync(localUri, { idempotent: true });
+                throw new Error(`Download failed with status ${downloadResult.status}`);
+              }
             }
             
           } else {
@@ -398,7 +420,7 @@ export const useWallpaperStore = create<WallpaperStore>()(
     }),
     {
       name: 'wallpaper-cache',
-      storage: createPersistStorage<PersistedWallpaperState>(3), // Incremented version for migration
+      storage: createPersistStorage<PersistedWallpaperState>(4), // v4: wallpapers are bundled, drop dead S3 URLs
       partialize: (state) => {
         const { cache, currentWallpaper } = state;
         return { cache, currentWallpaper };
@@ -419,9 +441,16 @@ export const useWallpaperStore = create<WallpaperStore>()(
           addSyncLog('🔄 [WallpaperStore] Migrating to version 3 - cache to documents migration will run', 'info');
         }
 
+        // Version 3 to 4: the S3 bucket is gone. Cached entries that point at it (remote fallbacks
+        // from failed downloads, and every web entry) would 404 forever, so drop them; the wallpaper
+        // then re-resolves from the bundled asset. Local file:// entries are kept.
+        const cache = Object.fromEntries(
+          Object.entries(state.cache || {}).filter(([, uri]) => !String(uri).includes('amazonaws.com'))
+        );
+
         // For any version > 0, preserve what we can
         return {
-          cache: state.cache || {},
+          cache,
           currentWallpaper: state.currentWallpaper || null
         };
       },
