@@ -123,14 +123,6 @@ export function InitialSyncIndicator({ isDark }: InitialSyncIndicatorProps) {
           </Text>
           <Text
             fontFamily="$body"
-            fontSize={isWeb ? 13 : 11}
-            color="$color"
-            opacity={0.7}
-          >
-            Pulling latest data from your devices
-          </Text>
-          <Text
-            fontFamily="$body"
             fontSize={isWeb ? 12 : 10}
             color="$color"
             opacity={0.5}

@@ -1,5 +1,13 @@
 export const CHANGELOG = [
   {
+    version: '1.2.83',
+    date: '2026-12-02',
+    notes: 'Cleaner Sync Screen',
+    bullets: [
+      'Removed a line of text from the startup sync screen',
+    ],
+  },
+  {
     version: '1.2.82',
     date: '2026-12-02',
     notes: 'Sync Fix',
