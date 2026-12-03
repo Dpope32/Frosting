@@ -133,10 +133,20 @@
       "reactNativeDirectoryCheck": {
         "exclude": [
           "tamagui",
-          "react-native-webrtc"
+          "react-native-webrtc",
+          "crypto-js",
+          "react-native-markdown-display",
+          "react-native-wheel-color-picker"
         ],
         "listUnknownPackages": false
       }
+    },
+    "install": {
+      "exclude": [
+        "expo",
+        "expo-router",
+        "expo-updates"
+      ]
     }
   },
   "build": {
