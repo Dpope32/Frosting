@@ -38,6 +38,16 @@ import { NonPremiumUser } from "@/components/sync/nonpremiumUser";
 import { BetaCodeInput } from "@/components/sync/betaCodeInput";
 import { ModalHeader } from "@/components/shared/ModalHeader";
 import { premiumService } from "@/services/premiumService";
+import { pullLatestSnapshot } from "@/sync/snapshotPushPull";
+import { isHealthProbeUrl } from "@/sync/pbUrlResolver";
+
+// After joining, pull right away so this device has the workspace's data without a refresh or
+// a manual Pull. The pull logs its own outcome and failures, so a failed pull isn't a failed join.
+const pullAfterJoin = () =>
+  pullLatestSnapshot({ trigger: "workspace-join" }).catch(() => undefined);
+
+const isAbortError = (err: unknown) =>
+  !!err && typeof err === "object" && (err as { name?: string }).name === "AbortError";
 
 // Prevent multiple wrappers of fetch during hot reload
 if (!(global as any)._syncFetchWrapped) {
@@ -113,7 +123,9 @@ if (!(global as any)._syncFetchWrapped) {
       }
       return response;
     } catch (err) {
-      if (isPremium && !shouldSkipLogging) {
+      // Health checks are logged by the URL resolver, and an aborted request (a cancelled probe or
+      // a timeout) is reported by whoever aborted it.
+      if (isPremium && !shouldSkipLogging && !isHealthProbeUrl(url) && !isAbortError(err)) {
         addSyncLog(
           `❌ Network error with ${url}`,
           "error",
@@ -216,6 +228,7 @@ export default function SyncScreen() {
       useRegistryStore.getState().setWorkspaceId(id);
       addSyncLog(`Workspace ${action}: ${id}`, "success");
       useRegistryStore.getState().setSyncStatus("idle");
+      if (action === "joined") pullAfterJoin();
     },
     [setWorkspaceId]
   );
@@ -242,6 +255,10 @@ export default function SyncScreen() {
         const userStore = useUserStore.getState();
         const wasPremium = userStore.preferences.premium === true;
         userStore.setPreferences({ premium: true });
+
+        // createOrJoinWorkspace's own sync is skipped while premium is still off, so pull now
+        // (before the activation push, which is held until this device has pulled).
+        await pullAfterJoin();
 
         // If user wasn't premium before, trigger initial sync operations
         if (!wasPremium) {
@@ -313,13 +330,6 @@ export default function SyncScreen() {
                   useToastStore
                     .getState()
                     .showToast("Invite code copied", "success");
-                }}
-                onCopyCurrentSpaceId={async () => {
-                  if (!workspaceId) return;
-                  await Clipboard.setStringAsync(workspaceId);
-                  useToastStore
-                    .getState()
-                    .showToast("Current space ID copied", "success");
                 }}
                 onLeaveWorkspace={handleLeaveWorkspace}
               />

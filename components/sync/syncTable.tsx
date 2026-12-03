@@ -32,7 +32,6 @@ interface SyncTableProps {
   inviteCode?: string | null;
   devices?: Device[];
   onCopyInviteCode?: () => Promise<void>;
-  onCopyCurrentSpaceId?: () => Promise<void>;
   onDeviceAction?: (deviceId: string, action: 'remove' | 'sync') => void;
   onLeaveWorkspace?: () => void;
 }
@@ -45,7 +44,6 @@ export default function SyncTable({
   inviteCode,
   devices = [],
   onCopyInviteCode,
-  onCopyCurrentSpaceId,
   onDeviceAction,
   onLeaveWorkspace
 }: SyncTableProps) {
@@ -104,6 +102,33 @@ export default function SyncTable({
     { key: 'habits', label: 'Habits', enabled: isHabitSyncEnabled, toggle: toggleHabitSync },
     { key: 'calendar', label: 'Calendar', enabled: isCalendarSyncEnabled, toggle: toggleCalendarSync },
   ];
+
+  // One switch for all of them: on unless every one is already on. The stores only expose
+  // flips, so flip just the ones that differ from the target.
+  const allSyncEnabled = syncSettings.every((setting) => setting.enabled === true);
+  const setAllSync = () => {
+    const target = !allSyncEnabled;
+    syncSettings.forEach((setting) => {
+      if ((setting.enabled === true) !== target) setting.toggle();
+    });
+  };
+
+  const renderSwitch = (enabled: boolean, onPress: () => void) => (
+    <Button
+      size="$2"
+      backgroundColor={enabled ? isDark ? colors.successBgDark : colors.successBgLight : colors.disabledBg}
+      onPress={onPress}
+      borderRadius={buttonRadius}
+      paddingHorizontal={baseSpacing * 1.5}
+      pressStyle={{ scale: 0.97 }}
+      animation="quick"
+      borderColor={enabled ? isDark ? colors.successBorder : colors.successBorder : colors.disabledBorder}
+    >
+      <Text color={enabled ? colors.successText : colors.disabledText} fontWeight="600" fontFamily="$body" fontSize={fontSizes.xs}>
+        {enabled ? 'ON' : 'OFF'}
+      </Text>
+    </Button>
+  );
 
   return (
     <View style={{
@@ -182,56 +207,35 @@ export default function SyncTable({
         )}
       </XStack>
 
-      {inviteCode && currentSpaceId && (
+      {currentSpaceId && (
         <XStack alignItems="center" justifyContent="space-between" marginTop={baseSpacing}>
           <Text fontSize={fontSizes.md} fontFamily="$body" color={colors.subtext}>
             Invite Code
           </Text>
-          <TouchableOpacity 
-            onPress={onCopyInviteCode || (() => {})}
-            style={{ 
-              flexDirection: 'row', 
-              alignItems: 'center', 
-              backgroundColor: colors.accentBg,
-              paddingHorizontal: baseSpacing,
-              paddingVertical: baseSpacing / 2,
-              borderRadius: buttonRadius / 2,
-            }}
-          >
-            <Text fontSize={fontSizes.sm} fontFamily="$body" color={colors.accent} marginRight={baseSpacing / 2} fontWeight="600">
-              {inviteCode}
-            </Text>
-            <MaterialIcons name="content-copy" size={14} color={colors.accent} />
-          </TouchableOpacity>
-        </XStack>
-      )}
-
-      {currentSpaceId && (
-        <XStack alignItems="center" justifyContent="space-between" marginTop={baseSpacing}>
-          <Text fontSize={fontSizes.md} fontFamily="$body" color={colors.subtext}>
-            Workspace ID
-          </Text>
           <XStack alignItems="center" gap={6}>
-            <TouchableOpacity 
-              onPress={onCopyCurrentSpaceId || (() => {})}
-              style={{ 
-                flexDirection: 'row', 
-                alignItems: 'center', 
-                backgroundColor: colors.accentBg,
-                paddingHorizontal: baseSpacing,
-                paddingVertical: baseSpacing / 2,
-                borderRadius: buttonRadius / 2,
-              }}
-            >
-              <Text fontSize={fontSizes.sm} fontFamily="$body" color={colors.accent} marginRight={baseSpacing / 2} fontWeight="500">
-                {currentSpaceId.substring(0, 8)}...
-              </Text>
-              <MaterialIcons name="content-copy" size={14} color={colors.accent} />
-            </TouchableOpacity>
+            {inviteCode && (
+              <TouchableOpacity 
+                onPress={onCopyInviteCode || (() => {})}
+                style={{ 
+                  flexDirection: 'row', 
+                  alignItems: 'center', 
+                  backgroundColor: colors.accentBg,
+                  paddingHorizontal: baseSpacing,
+                  paddingVertical: baseSpacing / 2,
+                  borderRadius: buttonRadius / 2,
+                }}
+              >
+                <Text fontSize={fontSizes.sm} fontFamily="$body" color={colors.accent} marginRight={baseSpacing / 2} fontWeight="600">
+                  {inviteCode}
+                </Text>
+                <MaterialIcons name="content-copy" size={14} color={colors.accent} />
+              </TouchableOpacity>
+            )}
 
             {onLeaveWorkspace && (
               <TouchableOpacity 
                 onPress={onLeaveWorkspace}
+                accessibilityLabel="Leave workspace"
                 style={{
                   width: 22,
                   height: 22,
@@ -321,61 +325,29 @@ export default function SyncTable({
           {currentSpaceId || devices.length > 0 ? (
             <View style={{ height: 1, backgroundColor: colors.border, marginVertical: baseSpacing * 1.5}} />
           ) : null}
+          <XStack alignItems="center" justifyContent="space-between" marginBottom={baseSpacing}>
+            <Text fontSize={fontSizes.sm} fontFamily="$body" color={colors.text} fontWeight="600">
+              All
+            </Text>
+            {renderSwitch(allSyncEnabled, setAllSync)}
+          </XStack>
+          <View style={{ height: 1, backgroundColor: colors.border, marginBottom: baseSpacing }} />
           <XStack gap={baseSpacing * 4}>
-
-            <YStack flex={1} gap={baseSpacing}>
-              {syncSettings.slice(0, 4).map((setting, index) => (
-                <React.Fragment key={setting.key}>
-                  <XStack alignItems="center" justifyContent="space-between">
-                    <Text fontSize={fontSizes.sm} fontFamily="$body" color={colors.subtext}>
-                      {setting.label}
-                    </Text>
-                    <Button
-                      size="$2"
-                      backgroundColor={setting.enabled ? isDark ? colors.successBgDark : colors.successBgLight : colors.disabledBg}
-                      onPress={setting.toggle}
-                      borderRadius={buttonRadius}
-                      paddingHorizontal={baseSpacing * 1.5}
-                      pressStyle={{ scale: 0.97 }}
-                      animation="quick"
-                      borderColor={setting.enabled ? isDark ? colors.successBorder : colors.successBorder : colors.disabledBorder}
-                    >
-                      <Text color={setting.enabled ? colors.successText : colors.disabledText} fontWeight="600" fontFamily="$body" fontSize={fontSizes.xs}>
-                        {setting.enabled ? 'ON' : 'OFF'}
+            {[syncSettings.slice(0, 4), syncSettings.slice(4)].map((column, columnIndex) => (
+              <YStack key={columnIndex} flex={1} gap={baseSpacing}>
+                {column.map((setting, index) => (
+                  <React.Fragment key={setting.key}>
+                    <XStack alignItems="center" justifyContent="space-between">
+                      <Text fontSize={fontSizes.sm} fontFamily="$body" color={colors.subtext}>
+                        {setting.label}
                       </Text>
-                    </Button>
-                  </XStack>
-                  {index < 3 && <View style={{ height: 1, backgroundColor: colors.border }} />}
-                </React.Fragment>
-              ))}
-            </YStack>
-
-            <YStack flex={1} gap={baseSpacing}>
-              {syncSettings.slice(4).map((setting, index) => (
-                <React.Fragment key={setting.key}>
-                  <XStack alignItems="center" justifyContent="space-between">
-                    <Text fontSize={fontSizes.sm} fontFamily="$body" color={colors.subtext}>
-                      {setting.label}
-                    </Text>
-                    <Button
-                      size="$2"
-                      backgroundColor={setting.enabled ? isDark ? colors.successBgDark : colors.successBgLight : colors.disabledBg}
-                      onPress={setting.toggle}
-                      borderRadius={buttonRadius}
-                      paddingHorizontal={baseSpacing * 1.5}
-                      pressStyle={{ scale: 0.97 }}
-                      animation="quick"
-                      borderColor={setting.enabled ? isDark ? colors.successBorder : colors.successBorder : colors.disabledBorder}
-                    >
-                      <Text color={setting.enabled ? colors.successText : colors.disabledText} fontWeight="600" fontFamily="$body" fontSize={fontSizes.xs}>
-                        {setting.enabled ? 'ON' : 'OFF'}
-                      </Text>
-                    </Button>
-                  </XStack>
-                  {index < 3 && <View style={{ height: 1, backgroundColor: colors.border }} />}
-                </React.Fragment>
-              ))}
-            </YStack>
+                      {renderSwitch(setting.enabled === true, setting.toggle)}
+                    </XStack>
+                    {index < column.length - 1 && <View style={{ height: 1, backgroundColor: colors.border }} />}
+                  </React.Fragment>
+                ))}
+              </YStack>
+            ))}
           </XStack>
         </>
       )}

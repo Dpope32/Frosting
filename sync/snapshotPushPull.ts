@@ -320,7 +320,23 @@ export const pushSnapshot = async (options: SyncRunOptions = {}): Promise<void> 
 };
 
 // ————————————————————— PULL ——————————————————————
-export const pullLatestSnapshot = async (options: SyncRunOptions = {}): Promise<void> => {
+// One pull at a time: a pull requested while another is running (e.g. the web load pull and the
+// "/" startup sync) shares that run instead of fetching and merging the snapshot twice.
+let pullInFlight: Promise<void> | null = null;
+
+export const pullLatestSnapshot = (options: SyncRunOptions = {}): Promise<void> => {
+  if (pullInFlight) {
+    addSyncLog(`📥 Pull [${options.trigger ?? 'unspecified'}] shares the pull already running`, 'verbose');
+    return pullInFlight;
+  }
+  const run = runPull(options).finally(() => {
+    if (pullInFlight === run) pullInFlight = null;
+  });
+  pullInFlight = run;
+  return run;
+};
+
+const runPull = async (options: SyncRunOptions): Promise<void> => {
   const trigger: SyncTrigger = options.trigger ?? 'unspecified';
   if (!useUserStore.getState().preferences.premium) return;
   const pullStartTime = Date.now();

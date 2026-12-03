@@ -2,8 +2,10 @@ import {
   createPocketBaseUrlResolver,
   expandCandidateUrls,
   healthUrlFor,
+  isHealthProbeUrl,
   isPocketBaseHealthBody,
   probePocketBase,
+  PROBE_CANCELLED,
   ProbeResult,
 } from '@/sync/pbUrlResolver';
 
@@ -208,5 +210,161 @@ describe('createPocketBaseUrlResolver', () => {
   it('returns null with no candidates instead of hanging', async () => {
     const resolver = createPocketBaseUrlResolver({ candidates: [], probe: jest.fn() });
     await expect(resolver.resolve()).resolves.toMatchObject({ url: null, results: [] });
+  });
+
+  // Seen on web 2026-12-03: /pb answered in 66ms, but the bare host and the Vercel proxy kept
+  // probing (and logging) for another 7s on every load and every manual Pull.
+  const WEB = ['https://kaiba.vercel.app/api/proxy/pb', 'https://fedora/pb', 'https://fedora'];
+  const hangsUntilCancelled = (url: string, signal: AbortSignal) =>
+    new Promise<ProbeResult>(resolve => {
+      signal.addEventListener('abort', () => resolve(fail(url, PROBE_CANCELLED)));
+    });
+
+  it('cancels the probes still running once one candidate is healthy', async () => {
+    const signals: Record<string, AbortSignal> = {};
+    const probe = jest.fn((url: string, signal: AbortSignal) => {
+      signals[url] = signal;
+      return url === 'https://fedora/pb' ? Promise.resolve(ok(url)) : hangsUntilCancelled(url, signal);
+    });
+    const resolver = createPocketBaseUrlResolver({ candidates: WEB, probe });
+
+    const result = await resolver.resolve();
+
+    expect(result.url).toBe('https://fedora/pb');
+    expect(signals['https://kaiba.vercel.app/api/proxy/pb'].aborted).toBe(true);
+    expect(signals['https://fedora'].aborted).toBe(true);
+    expect(result.results.map(r => r.url)).toEqual(['https://fedora/pb']);
+  });
+
+  it('probes only the last healthy URL while it stays healthy, even on a manual refresh', async () => {
+    let now = 0;
+    const saved: Array<string | null> = [];
+    const probe = jest.fn(async (url: string) => (url === 'https://fedora/pb' ? ok(url) : fail(url, 'TypeError: Failed to fetch')));
+    const resolver = createPocketBaseUrlResolver({
+      candidates: WEB,
+      probe,
+      now: () => now,
+      loadPreferred: async () => 'https://fedora/pb',
+      savePreferred: url => saved.push(url),
+    });
+
+    await resolver.resolve();
+    now += 10 * 60_000; // cache expired
+    await resolver.resolve();
+    await resolver.resolve({ fresh: true }); // the Pull button
+
+    expect(probe.mock.calls.map(c => c[0])).toEqual(['https://fedora/pb', 'https://fedora/pb', 'https://fedora/pb']);
+    expect(saved).toEqual([]); // already the preferred URL
+  });
+
+  it('falls back to every other candidate when the last healthy URL fails, and remembers the new winner', async () => {
+    const saved: Array<string | null> = [];
+    const probe = jest.fn(async (url: string) => (url === 'https://fedora' ? ok(url) : fail(url)));
+    const resolver = createPocketBaseUrlResolver({
+      candidates: WEB,
+      probe,
+      loadPreferred: async () => 'https://fedora/pb',
+      savePreferred: url => saved.push(url),
+    });
+
+    const result = await resolver.resolve();
+
+    expect(result.url).toBe('https://fedora');
+    expect(probe.mock.calls.map(c => c[0])).toEqual([
+      'https://fedora/pb',
+      'https://kaiba.vercel.app/api/proxy/pb',
+      'https://fedora',
+    ]);
+    expect(saved).toEqual(['https://fedora']);
+  });
+
+  it('starts the other candidates if the last healthy URL is slow to answer', async () => {
+    const probe = jest.fn((url: string, signal: AbortSignal) =>
+      url === 'https://fedora' ? Promise.resolve(ok(url)) : hangsUntilCancelled(url, signal)
+    );
+    const resolver = createPocketBaseUrlResolver({
+      candidates: WEB,
+      probe,
+      loadPreferred: async () => 'https://fedora/pb',
+      preferredHeadStartMs: 10,
+    });
+
+    await expect(resolver.resolve()).resolves.toMatchObject({ url: 'https://fedora' });
+  });
+
+  it('ignores a remembered URL that is no longer a candidate', async () => {
+    const probe = jest.fn(async (url: string) => ok(url));
+    const resolver = createPocketBaseUrlResolver({
+      candidates: ['https://fedora/pb'],
+      probe,
+      loadPreferred: async () => 'https://old-host',
+    });
+
+    await expect(resolver.resolve()).resolves.toMatchObject({ url: 'https://fedora/pb' });
+    expect(probe.mock.calls.map(c => c[0])).toEqual(['https://fedora/pb']);
+  });
+
+  it('forgets the remembered URL on reset (a request to it failed), so the next resolve probes everything', async () => {
+    const saved: Array<string | null> = [];
+    const probe = jest.fn(async (url: string) => (url === 'https://fedora/pb' ? ok(url) : fail(url)));
+    const resolver = createPocketBaseUrlResolver({
+      candidates: WEB,
+      probe,
+      loadPreferred: async () => 'https://fedora/pb',
+      savePreferred: url => saved.push(url),
+    });
+
+    await resolver.resolve();
+    resolver.reset();
+    await resolver.resolve();
+
+    expect(saved).toEqual([null, 'https://fedora/pb']);
+    expect(probe.mock.calls.map(c => c[0])).toEqual(['https://fedora/pb', ...WEB]);
+  });
+});
+
+describe('probePocketBase cancellation', () => {
+  it('stops without retrying when the caller cancels it', async () => {
+    const ctrl = new AbortController();
+    const fetchImpl = jest.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('signal is aborted without reason');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        })
+    );
+    const pending = probePocketBase('https://kaiba.vercel.app/api/proxy/pb', {
+      fetchImpl,
+      timeoutsMs: [5_000, 5_000],
+      retryDelayMs: 0,
+      signal: ctrl.signal,
+    });
+    ctrl.abort();
+
+    await expect(pending).resolves.toMatchObject({ ok: false, reason: PROBE_CANCELLED });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start when already cancelled', async () => {
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const fetchImpl = jest.fn();
+    await expect(
+      probePocketBase('https://fedora/pb', { fetchImpl, signal: ctrl.signal })
+    ).resolves.toMatchObject({ ok: false, reason: PROBE_CANCELLED });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('isHealthProbeUrl', () => {
+  it('matches the PocketBase and proxy health checks only', () => {
+    expect(isHealthProbeUrl('https://fedora.tail557534.ts.net/api/health')).toBe(true);
+    expect(isHealthProbeUrl('https://fedora.tail557534.ts.net/pb/api/health')).toBe(true);
+    expect(isHealthProbeUrl('https://kaiba.vercel.app/api/proxy/pb/health')).toBe(true);
+    expect(isHealthProbeUrl('https://fedora.tail557534.ts.net/pb/api/collections/registry_snapshots/records')).toBe(false);
+    expect(isHealthProbeUrl('https://example.com/healthy-recipes')).toBe(false);
   });
 });

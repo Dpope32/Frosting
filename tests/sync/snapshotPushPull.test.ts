@@ -379,3 +379,32 @@ describe('snapshot guard – first sync after write access', () => {
     expect(mockHydrateAll).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('concurrent pulls', () => {
+  // On web the load pull (root layout) and the "/" startup sync can overlap; they must share one run.
+  it('shares one run when a pull starts while another is still running', async () => {
+    mockState.records = [{ id: 'bghtx5w2ubrd9u6', snapshot_blob: 'phone-cipher', updated: AFTER_FIX }];
+    const { decryptSnapshot } = require('@/utils/encryption');
+    decryptSnapshot.mockImplementation(() => encryptedPayloadFor({ tasks: { t1: { id: 't1' } } }));
+
+    await Promise.all([
+      sync.pullLatestSnapshot({ trigger: 'startup' }),
+      sync.pullLatestSnapshot({ trigger: 'resume' }),
+    ]);
+
+    expect(mockCollection.getList).toHaveBeenCalledTimes(1);
+    expect(mockHydrateAll).toHaveBeenCalledTimes(1);
+    expect(logsMatching(/^📥 Pull start/)).toHaveLength(1);
+  });
+
+  it('runs again once the earlier pull has finished, even if it failed', async () => {
+    mockState.getPocketBaseError = new Error('SKIP_SYNC_SILENTLY');
+    await expect(sync.pullLatestSnapshot({ trigger: 'startup' })).rejects.toThrow('SKIP_SYNC_SILENTLY');
+
+    mockState.getPocketBaseError = null;
+    mockState.records = [];
+    await sync.pullLatestSnapshot({ trigger: 'manual' });
+
+    expect(logsMatching(/^📥 Pull end \[manual\].*outcome=no-snapshot/)).toHaveLength(1);
+  });
+});

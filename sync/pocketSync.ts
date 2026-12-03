@@ -20,7 +20,9 @@ import {
   healthUrlFor,
   isProxyBaseUrl,
   probePocketBase,
+  PROBE_CANCELLED,
 } from './pbUrlResolver'
+import { StorageUtils } from '@/store/AsyncStorage'
 
 let debug = true;
 const getAddSyncLog = () => {
@@ -78,18 +80,29 @@ export const checkNetworkConnectivity = async (): Promise<boolean> => {
   }
 }
 
+// The last healthy server is probed alone first, so dead candidates aren't re-probed every load.
+const PREFERRED_PB_URL_KEY = 'pb_preferred_url';
+
 const pbUrlResolver = createPocketBaseUrlResolver({
   candidates: CANDIDATE_URLS,
-  probe: async (baseUrl) => {
+  probe: async (baseUrl, signal) => {
     const result = await probePocketBase(baseUrl, {
       timeoutsMs: HEALTH_TIMEOUTS_MS,
       headers: Platform.OS === 'ios' ? { 'Cache-Control': 'no-cache', Pragma: 'no-cache' } : undefined,
+      signal,
     });
-    getAddSyncLog()(
-      `${result.ok ? '🟢' : '⚪'} [${Platform.OS}] ${healthUrlFor(baseUrl)} → ${result.reason} (${result.ms}ms)`,
-      'verbose'
-    );
+    // a cancelled probe lost the race to a healthy server: nothing to report
+    if (result.reason !== PROBE_CANCELLED) {
+      getAddSyncLog()(
+        `${result.ok ? '🟢' : '⚪'} [${Platform.OS}] ${healthUrlFor(baseUrl)} → ${result.reason} (${result.ms}ms)`,
+        'verbose'
+      );
+    }
     return result;
+  },
+  loadPreferred: () => StorageUtils.get<string>(PREFERRED_PB_URL_KEY),
+  savePreferred: (url) => {
+    (url ? StorageUtils.set(PREFERRED_PB_URL_KEY, url) : StorageUtils.delete(PREFERRED_PB_URL_KEY)).catch(() => {});
   },
 });
 

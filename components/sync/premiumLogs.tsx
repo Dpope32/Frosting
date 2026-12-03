@@ -7,7 +7,6 @@ import { useUserStore } from '@/store';
 import { baseSpacing, fontSizes, cardRadius, getColors } from '@/components/sync/sharedStyles';
 import { addSyncLog, setLogUpdateCallback } from '@/components/sync/syncUtils';
 import { isIpad } from '@/utils';
-import { DebouncedInput } from '@/components/shared/debouncedInput';
 import { useProjectStore as useTaskStore } from '@/store/ToDo';
 import { pullLatestSnapshot } from '@/sync/snapshotPushPull';
 import { exportLogsCsv } from '@/sync/exportLogsCsv';
@@ -51,7 +50,7 @@ export const PremiumLogs = ({
   const colors = getColors(isDark, primaryColor);
   const fadeAnims = useRef<{[key: string]: Animated.Value}>({});
   const scrollViewRef = useRef<ScrollView>(null);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const wideMode = isWeb || isIpad();
   const webWidth = width ? width * 0.7025 : '100%';
   // Better responsive width calculation
@@ -69,10 +68,10 @@ export const PremiumLogs = ({
   const buttonWidth = wideMode
     ? { debug: 80, pull: 60, export: 70, csv: 56, clear: 60 }
     : { debug: 62, pull: 48, export: 60, csv: 44, clear: 50 };
-  const [statusFilter, setStatusFilter] = useState<string>('all');
   const [isExportingCsv, setIsExportingCsv] = useState(false);
   const [autoScroll, setAutoScroll] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
+  // most of the screen, so more lines fit without scrolling
+  const logsHeight = Math.round(Math.max(wideMode ? 500 : 400, height * (wideMode ? 0.7 : 0.6)));
 
   // Auto-scroll to bottom when new logs arrive
   useEffect(() => {
@@ -106,36 +105,7 @@ export const PremiumLogs = ({
       return acc;
     }, [] as typeof syncLogs);
 
-    // Apply filters
-    let filtered = deduped;
-    
-    if (statusFilter !== 'all') {
-      filtered = filtered.filter(log => log.status === statusFilter);
-    }
-    
-    if (searchTerm) {
-      filtered = filtered.filter(log => 
-        log.message.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-    }
-
-    return filtered.slice(-100); // Keep last 100 logs for performance
-  }, [syncLogs, statusFilter, searchTerm]);
-
-  // Status counts for filter badges
-  const statusCounts = useMemo(() => {
-    // Use filtered logs for counts, not including yahoo or geocoding
-    const filteredLogs = syncLogs.filter(log => {
-      const messageLC = log.message.toLowerCase();
-      const detailsLC = log.details?.toLowerCase() || '';
-      return !(messageLC.includes('yahoo') || messageLC.includes('geocoding') || 
-               detailsLC.includes('yahoo') || detailsLC.includes('geocoding'));
-    });
-    
-    return filteredLogs.reduce((acc, log) => {
-      acc[log.status] = (acc[log.status] || 0) + 1;
-      return acc;
-    }, {} as Record<string, number>);
+    return deduped.slice(-100); // Keep last 100 logs for performance
   }, [syncLogs]);
 
   // Detach from log updates when unmounting. The queue itself is kept (capped in
@@ -166,52 +136,6 @@ export const PremiumLogs = ({
     }
   };
 
-  const StatusFilterChip = ({ status, label, count }: { status: string; label: string; count?: number }) => (
-    <TouchableOpacity
-      onPress={() => setStatusFilter(status === statusFilter ? 'all' : status)}
-      style={{
-        paddingHorizontal: wideMode ? 16 : 12,
-        paddingVertical: wideMode ? 8 : 6,
-        borderRadius: wideMode ? 20 : 16,
-        backgroundColor: status === statusFilter ? colors.accent : colors.card,
-        borderWidth: 1,
-        borderColor: status === statusFilter ? colors.accent : colors.border,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        minHeight: wideMode ? 36 : 28,
-      }}
-    >
-      <Text 
-        fontSize={wideMode ? 14 : 12} 
-        color={status === statusFilter ? isDark ? "#3e3e3e" : "#f9f9f9" : colors.subtext} 
-        fontWeight="500" 
-        fontFamily="$body"
-      >
-        {label}
-      </Text>
-      {count !== undefined && count > 0 && (
-        <View style={{
-          borderRadius: wideMode ? 12 : 10,
-          paddingHorizontal: wideMode ? 8 : 6,
-          paddingVertical: wideMode ? 3 : 2,
-          minWidth: wideMode ? 20 : 18,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-          <Text 
-            fontSize={wideMode ? 11 : 10} 
-            color="white" 
-            fontWeight="600"
-            textAlign="center"
-          >
-            {count > 99 ? '99+' : count}
-          </Text>
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-
   return (
     <View style={{
       width: '100%',
@@ -239,7 +163,7 @@ export const PremiumLogs = ({
         borderWidth: 1,
         borderColor: colors.border,
         padding: wideMode ? baseSpacing * 3 : baseSpacing * 2,
-        maxHeight: maxHeight || (wideMode ? 600 : 450),
+        maxHeight: Math.max(maxHeight || (wideMode ? 600 : 450), logsHeight + 120),
         alignSelf: 'center',
       }}>
         <XStack 
@@ -359,81 +283,11 @@ export const PremiumLogs = ({
           </XStack>
         </XStack>
 
-        <View style={{
-          borderRadius: 24,
-          paddingHorizontal: wideMode ? 16 : 10,
-          marginBottom: baseSpacing,
-          flexDirection: 'row',
-          alignItems: 'center',
-          minHeight: wideMode ? 44 : 30,
-          height: wideMode ? 44 : 30,
-          marginTop:4,
-          backgroundColor: colors.card,
-          borderWidth: 1,
-          borderColor: colors.border,
-        }}>
-          <Ionicons name="search" size={wideMode ? 18 : 16} color={colors.subtext} />
-          <DebouncedInput
-            onDebouncedChange={setSearchTerm}
-            style={{
-              flex: 1,
-              marginLeft: wideMode ? 12 : 8,
-              color: colors.text,
-              fontSize: wideMode ? 15 : 14,
-              fontFamily: '$body',
-              backgroundColor: 'transparent',
-              borderRightWidth: 0,
-              borderTopWidth: 0,
-              borderLeftWidth: 0,
-              borderBottomWidth: 0,
-            }}
-            placeholder="Search logs..."
-            placeholderTextColor={colors.subtext}
-            value={searchTerm}
-          />
-          {searchTerm.length > 0 && (
-            <TouchableOpacity 
-              onPress={() => setSearchTerm('')}
-              style={{ padding: 4 }}
-            >
-              <Ionicons name="close-circle" size={wideMode ? 18 : 16} color={colors.subtext} />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        <ScrollView 
-          horizontal 
-          showsHorizontalScrollIndicator={false}
-          style={{ marginBottom: baseSpacing}}
-          contentContainerStyle={{ 
-            gap: wideMode ? 12 : 6, 
-            paddingHorizontal: wideMode ? 8 : 4,
-            paddingVertical: 4,
-            alignItems: 'center',
-          }}
-        >
-          <StatusFilterChip status="all" label="All" count={syncLogs.length} />
-          <StatusFilterChip status="error" label="Errors" count={statusCounts.error} />
-          <StatusFilterChip status="warning" label="Warnings" count={statusCounts.warning} />
-          <StatusFilterChip status="success" label="Success" count={statusCounts.success} />
-          <StatusFilterChip status="info" label="Info" count={statusCounts.info} />
-          <StatusFilterChip status="verbose" label="Verbose" count={statusCounts.verbose} />
-        </ScrollView>
-        
-        <XStack 
-          justifyContent="space-between" 
-          alignItems="center" 
-          marginBottom={baseSpacing}
-          flexWrap={wideMode ? 'nowrap' : 'wrap'}
-          gap={wideMode ? 0 : baseSpacing}
-        />
-
         {/* Logs Container */}
         <ScrollView 
           ref={scrollViewRef}
           style={{ 
-            maxHeight: wideMode ? 700 : 500,
-            height: processedLogs.length > 0 ? (wideMode ? 500 : 400) : (wideMode ? 350 : 250),
+            height: processedLogs.length > 0 ? logsHeight : (wideMode ? 350 : 250),
           }}
           contentContainerStyle={{ 
             paddingBottom: baseSpacing * 3,
@@ -462,7 +316,7 @@ export const PremiumLogs = ({
                   fontFamily="$body"
                   fontWeight="500"
                 >
-                  {searchTerm ? 'No logs match your search' : 'No logs yet'}
+                  No logs yet
                 </Text>
                 <Text 
                   fontSize={wideMode ? fontSizes.md : fontSizes.sm} 
@@ -472,7 +326,7 @@ export const PremiumLogs = ({
                   fontFamily="$body"
                   maxWidth={wideMode ? 400 : 280}
                 >
-                  {searchTerm ? 'Try adjusting your search terms or clear filters' : 'Logs will appear here during sync operations'}
+                  Logs will appear here during sync operations
                 </Text>
               </YStack>
             ) : (
@@ -497,8 +351,7 @@ export const PremiumLogs = ({
                       width: '100%',
                     }}
                   >
-                    <TouchableOpacity 
-                      onPress={() => log.details && toggleDetails(log.id)}
+                    <View
                       style={{
                         flexDirection: 'row',
                         alignItems: 'flex-start',
@@ -511,6 +364,7 @@ export const PremiumLogs = ({
                       }}
                     >
                       <Text 
+                        selectable
                         fontSize={wideMode ? fontSizes.lg : fontSizes.md} 
                         marginRight={wideMode ? baseSpacing : baseSpacing / 2}
                         style={{ lineHeight: wideMode ? 24 : 20 }}
@@ -519,6 +373,7 @@ export const PremiumLogs = ({
                       </Text>
                       <YStack flex={1}>
                         <Text 
+                          selectable
                           fontSize={wideMode ? fontSizes.md : fontSizes.sm} 
                           fontFamily="$body" 
                           color={textColor} 
@@ -528,13 +383,24 @@ export const PremiumLogs = ({
                           {log.message}
                         </Text>
                         <Text 
+                          selectable
                           fontSize={wideMode ? fontSizes.sm : fontSizes.xs} 
                           fontFamily="$body" 
                           color={colors.subtext}
                           marginTop={wideMode ? 4 : 2}
                         >
                           {log.timestamp.toLocaleTimeString()} · {Math.floor((Date.now() - log.timestamp.getTime()) / 1000)}s ago
-                          {log.details && ' · Tap for details'}
+                          {log.details && (
+                            <Text
+                              fontSize={wideMode ? fontSizes.sm : fontSizes.xs}
+                              fontFamily="$body"
+                              color={colors.subtext}
+                              cursor="pointer"
+                              onPress={() => toggleDetails(log.id)}
+                            >
+                              {' · Tap for details'}
+                            </Text>
+                          )}
                         </Text>
                         
                         {log.details && showDetails[log.id] && (
@@ -548,6 +414,7 @@ export const PremiumLogs = ({
                           }}>
                             <ScrollView showsVerticalScrollIndicator={false}>
                               <Text 
+                                selectable
                                 fontSize={wideMode ? fontSizes.sm : fontSizes.xs} 
                                 color={colors.subtext} 
                                 fontFamily="$body"
@@ -561,7 +428,7 @@ export const PremiumLogs = ({
                           </View>
                         )}
                       </YStack>
-                    </TouchableOpacity>
+                    </View>
                   </Animated.View>
                 );
               })

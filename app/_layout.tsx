@@ -21,6 +21,7 @@ import { useColorScheme } from '@/hooks/useColorScheme';
 import { useUserStore, useRegistryStore } from '@/store';
 import { Toast } from '@/components/Toast';
 import { useCalendarSync } from '@/hooks';
+import { useWebLoadPull } from '@/hooks/sync/useWebLoadPull';
 import { TaskRecommendationModal } from '@/components/recModals/TaskRecommendationModal';
 import { EditStockModal } from '@/components/cardModals/edits/EditStockModal';
 import { AddStockModal } from '@/components/cardModals/creates/AddStockModal';
@@ -67,6 +68,9 @@ export default Sentry.wrap(function RootLayout() {
 
   // Auto-verify premium status with PocketBase
   usePremiumVerification();
+
+  // Web: pull the workspace snapshot on every page load, whatever route it opens on
+  useWebLoadPull();
 
   // Hide splash screen after critical initializations complete
   useEffect(() => {

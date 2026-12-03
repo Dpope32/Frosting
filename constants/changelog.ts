@@ -1,5 +1,17 @@
 export const CHANGELOG = [
   {
+    version: '1.2.84',
+    date: '2026-12-02',
+    notes: 'Sync and Wallpapers',
+    bullets: [
+      'Web pulls your latest data every time it loads, on any page',
+      'Joining a workspace pulls its data right away',
+      'One switch turns every sync category on or off',
+      'Sync logs are taller and their text can be selected and copied',
+      'Wallpapers are now built into the app',
+    ],
+  },
+  {
     version: '1.2.83',
     date: '2026-12-02',
     notes: 'Cleaner Sync Screen',
