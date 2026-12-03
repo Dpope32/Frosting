@@ -95,6 +95,26 @@ export const decidePush = ({
   return { allowed: true };
 };
 
+export interface StartupSkipInput extends GuardInput {
+  remoteDeviceId: unknown; // registry_snapshots.device_id of the server record
+  deviceId: string;
+}
+
+export type StartupDecision =
+  | { skip: true }
+  | { skip: false; reason: 'different-device' | 'unconfirmed-snapshot' };
+
+// Startup may skip the full sync only when this device wrote the server copy AND has confirmed
+// that exact copy (pushed or pulled it) since this fix. "Same device" alone is not enough: while
+// writes were locked every push from the phone was refused, so the copy it wrote in April was
+// months behind its local data.
+export const decideStartupSkip = ({ remoteDeviceId, deviceId, ...guard }: StartupSkipInput): StartupDecision => {
+  if (remoteDeviceId !== deviceId) return { skip: false, reason: 'different-device' };
+  const pull = decidePull(guard);
+  if (!pull.apply && pull.outcome === 'already-current') return { skip: true };
+  return { skip: false, reason: 'unconfirmed-snapshot' };
+};
+
 const MARKER_KEY = 'sync_snapshot_marker';
 
 export const loadSyncMarker = async (): Promise<SyncMarker | null> =>

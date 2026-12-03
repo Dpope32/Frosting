@@ -5,6 +5,7 @@ import { useCalendarStore, CalendarEvent } from "@/store";
 import { format } from "date-fns";
 import { addSyncLog } from "@/components/sync/syncUtils";
 import { getCurrentWorkspaceId, generateSyncKey, getPocketBase } from "@/sync";
+import { decideStartupSkip, describeSnapshotDate, loadSyncMarker } from "@/sync/snapshotGuard";
 
 // This function determines if a task should be shown on a specific date
 export const isTaskDueOnDate = (task: Task, date: Date): boolean => {
@@ -260,14 +261,28 @@ export const checkIfAlreadyUpToDate = async (): Promise<boolean> => {
     const latestSnapshot = await pb.collection('registry_snapshots')
       .getFirstListItem(`workspace_id="${wsId}"`, { sort: '-updated' });
     
-    const isCurrentDevice = latestSnapshot.device_id === currentDeviceId;
-    
-    if (isCurrentDevice) {
+    const decision = decideStartupSkip({
+      remoteDeviceId: latestSnapshot.device_id,
+      deviceId: currentDeviceId,
+      remoteUpdated: latestSnapshot.updated,
+      marker: await loadSyncMarker(),
+      workspaceId: wsId,
+    });
+
+    if (decision.skip) {
       addSyncLog('📱 Same device as last push - skipping sync (already up to date)', 'success');
       return true;
     }
-    
-    addSyncLog(`🔄 Different device detected (last: ${latestSnapshot.device_id.substring(0,8)}..., current: ${currentDeviceId.substring(0,8)}...) - syncing`, 'info');
+
+    if (decision.reason === 'unconfirmed-snapshot') {
+      addSyncLog(
+        `📱 Same device as last push, but the server copy (${describeSnapshotDate(latestSnapshot.updated)}) is not one this device has confirmed - syncing so local data gets pushed`,
+        'info'
+      );
+      return false;
+    }
+
+    addSyncLog(`🔄 Different device detected (last: ${String(latestSnapshot.device_id).substring(0,8)}..., current: ${currentDeviceId.substring(0,8)}...) - syncing`, 'info');
     return false;
   } catch (error) {
     addSyncLog('Error checking sync status, proceeding with full sync', 'warning');

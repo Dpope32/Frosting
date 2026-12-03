@@ -1,5 +1,13 @@
 export const CHANGELOG = [
   {
+    version: '1.2.82',
+    date: '2026-12-02',
+    notes: 'Sync Fix',
+    bullets: [
+      "Fixed the first sync after the server fix skipping the push on the device that last synced, so your latest data now uploads",
+    ],
+  },
+  {
     version: '1.2.81',
     date: '2026-12-02',
     notes: 'Sync Fixes',

@@ -4,6 +4,7 @@ import {
   STALE_SNAPSHOT_CUTOFF_ISO,
   decidePull,
   decidePush,
+  decideStartupSkip,
   parsePocketBaseDate,
 } from '@/sync/snapshotGuard';
 
@@ -78,5 +79,45 @@ describe('decidePush', () => {
   it('keeps the existing behaviour once the device has synced', () => {
     const marker = { workspaceId: WS, snapshotUpdated: AFTER_FIX };
     expect(decidePush({ remoteUpdated: LATER, marker, workspaceId: WS })).toEqual({ allowed: true });
+  });
+});
+
+describe('decideStartupSkip', () => {
+  // The phone wrote the April snapshot; every push after that was refused while writes were locked.
+  const PHONE = 'ios-18.6.2-mfag0n9m-99e1b5456544';
+  const WEB = 'web-undefined-may81cb8-jgq6w7au';
+
+  it('does not skip on the device that wrote a snapshot it has not confirmed since the fix (seen 2026-12-03)', () => {
+    expect(
+      decideStartupSkip({ remoteDeviceId: PHONE, deviceId: PHONE, remoteUpdated: APRIL_SNAPSHOT, marker: null, workspaceId: WS })
+    ).toEqual({ skip: false, reason: 'unconfirmed-snapshot' });
+  });
+
+  it('skips when this device last pushed exactly the server copy', () => {
+    const marker = { workspaceId: WS, snapshotUpdated: AFTER_FIX };
+    expect(
+      decideStartupSkip({ remoteDeviceId: PHONE, deviceId: PHONE, remoteUpdated: AFTER_FIX, marker, workspaceId: WS })
+    ).toEqual({ skip: true });
+  });
+
+  it('does not skip when the server copy is newer than the one this device confirmed', () => {
+    const marker = { workspaceId: WS, snapshotUpdated: AFTER_FIX };
+    expect(
+      decideStartupSkip({ remoteDeviceId: PHONE, deviceId: PHONE, remoteUpdated: LATER, marker, workspaceId: WS })
+    ).toEqual({ skip: false, reason: 'unconfirmed-snapshot' });
+  });
+
+  it('does not skip when another device wrote the server copy', () => {
+    const marker = { workspaceId: WS, snapshotUpdated: AFTER_FIX };
+    expect(
+      decideStartupSkip({ remoteDeviceId: WEB, deviceId: PHONE, remoteUpdated: AFTER_FIX, marker, workspaceId: WS })
+    ).toEqual({ skip: false, reason: 'different-device' });
+  });
+
+  it('ignores a marker from another workspace', () => {
+    const marker = { workspaceId: 'otherworkspace1', snapshotUpdated: AFTER_FIX };
+    expect(
+      decideStartupSkip({ remoteDeviceId: PHONE, deviceId: PHONE, remoteUpdated: AFTER_FIX, marker, workspaceId: WS })
+    ).toEqual({ skip: false, reason: 'unconfirmed-snapshot' });
   });
 });
