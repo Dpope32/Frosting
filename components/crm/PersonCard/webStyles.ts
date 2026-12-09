@@ -2,18 +2,13 @@
 export const webStyles = {
   // Card styles - Fixed to be responsive and not overlap
   card: {
-    boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-    transition: 'all 0.2s ease-in-out',
+    boxShadow: 'none',
+    transition: 'transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease',
     padding: 16,
     borderRadius: 12,
     width: '100%', // Changed from fixed 420px to responsive
     minHeight: 90, // Reduced from 120 - was way too tall
     maxWidth: '380px', // Reduced from 400px to fit more on screen
-    border: 'none', // Remove ugly borders
-    '&:hover': {
-      transform: 'translateY(-2px)',
-      boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
-    }
   },
   
   // Text styles

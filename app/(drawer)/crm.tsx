@@ -16,7 +16,9 @@ import { MaterialIcons } from "@expo/vector-icons";
 import ExpandedView from "@/components/crm/PersonCard/ExpandedView";
 import { getColorForPerson } from "@/components/crm/PersonCard/utils";
 import { addSyncLog } from '@/components/sync/syncUtils';
-const { width } = Dimensions.get("window");
+// Web cards are 300-380px wide; the column count follows the space the list really has.
+const WEB_CARD_MIN = 300;
+const WEB_CARD_MAX = 380;
 
 
 export default function CRM() {
@@ -31,14 +33,17 @@ export default function CRM() {
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const PADDING = isWeb ? 32 : isIpad() ? 24 : 16;
   const GAP = isWeb ? 14 : isIpad() ? 12 : 8; 
-  const NUM_COLUMNS = isWeb ? 4 : isIpad() ? 1 : 1; 
+  // Measured width of the list (window minus the sidebar, which can be resized on web).
+  const [listWidth, setListWidth] = useState(() => Dimensions.get("window").width);
+  // Each row spends 2*PADDING, a GAP at each edge and a GAP between cards.
+  const rowSpace = listWidth - 2 * PADDING - 2 * GAP;
+  const NUM_COLUMNS = isWeb
+    ? Math.max(1, Math.min(6, Math.floor((rowSpace + GAP) / (WEB_CARD_MIN + GAP))))
+    : 1;
   
-  // Completely redone width calculations for proper responsive design
   const getCardWidth = () => {
     if (isWeb) {
-      const availableWidth = width - (2 * PADDING);
-      const totalGapWidth = (NUM_COLUMNS - 1) * GAP;
-      return Math.min(380, (availableWidth - totalGapWidth) / NUM_COLUMNS); // Reduced max width to 380px
+      return Math.floor(Math.min(WEB_CARD_MAX, (rowSpace - (NUM_COLUMNS - 1) * GAP) / NUM_COLUMNS));
     }
     if (isIpad()) {
       return "92%";
@@ -120,6 +125,10 @@ export default function CRM() {
         key={`crm-${NUM_COLUMNS}`}
         data={allContacts}
         renderItem={renderItem}
+        onLayout={isWeb ? (e) => {
+          const w = Math.round(e.nativeEvent.layout.width);
+          if (w > 0 && Math.abs(w - listWidth) > 1) setListWidth(w);
+        } : undefined}
         keyExtractor={(item, index) => item.id || `fallback-${item.name}-${index}`}
         numColumns={NUM_COLUMNS}
         contentContainerStyle={{

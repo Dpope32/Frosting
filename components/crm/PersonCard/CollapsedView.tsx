@@ -5,11 +5,10 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { styles } from './styles';
 import type { Person } from '@/types';
 import { isIpad } from '@/utils';
-import { adjustColor, getDarkerHslColor, getLighterHslColor } from './utils';
 import { formatDistanceToNow, format } from 'date-fns';
 import { LongPressDelete } from "@/components/common/LongPressDelete";
 import { usePeopleStore } from "@/store/People";
-import { useToastStore } from "@/store";
+import { useToastStore, useUserStore } from "@/store";
 import { addSyncLog } from '@/components/sync/syncUtils';
 import { isRenderableImageUri } from '@/utils/imageUri';
 
@@ -31,6 +30,8 @@ export default function CollapsedView({
   const deletePerson = usePeopleStore(state => state.deletePerson);
   const showToast = useToastStore(state => state.showToast);
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const primaryColor = useUserStore(s => s.preferences.primaryColor) || '#007AFF';
 
   const handlePress = () => {
     setTimeout(() => {
@@ -105,16 +106,18 @@ export default function CollapsedView({
         delayPressOut={100}
       >
         <View
+          {...(isWeb ? { onMouseEnter: () => setHovered(true), onMouseLeave: () => setHovered(false) } : {})}
           style={[
             styles.card,
             {
-              borderColor: nicknameColor,
-              backgroundColor: isDark
-                ? getDarkerHslColor(nicknameColor)
-                :  getLighterHslColor(nicknameColor),
+              // Same tile as the Vault cards: neutral background, thin border.
+              borderWidth: 1,
+              borderColor: hovered ? primaryColor : (isDark ? '#333' : '#e0e0e0'),
+              backgroundColor: isDark ? 'rgb(10, 10, 10)' : 'rgba(245, 245, 245, 0.8)',
               position: 'relative'
             },
-            applyWebStyle('card')
+            applyWebStyle('card'),
+            isWeb && hovered ? { transform: [{ scale: 1.02 }], boxShadow: `0px 4px 8px ${primaryColor}33` } : null,
           ] as any}
         >
           {person.favorite && (
@@ -174,9 +177,9 @@ export default function CollapsedView({
             <View style={styles.textContainer as any}>
               <XStack key="name-row" alignItems="center" gap="$1">
                 <Paragraph
-                  fontWeight="600"
+                  fontWeight="bold"
                   fontSize={isWeb ? 19 : isIpad() ? 19 : 17}
-                  color={isDark ? adjustColor(nicknameColor, 250) : adjustColor(nicknameColor, -40)}
+                  color={isDark ? '#f6f6f6' : '#222'}
                   numberOfLines={1}
                   ellipsizeMode="tail"
                 >

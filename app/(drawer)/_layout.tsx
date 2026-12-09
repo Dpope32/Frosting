@@ -12,6 +12,7 @@ import { useDrawerStyles } from '../../components/shared/styles';
 import { isIpad } from '@/utils';
 import { DRAWER_ICONS } from '@/constants';
 import { DrawerContent } from '@/components/drawer/DrawerContent';
+import { DrawerResizeHandle, useDrawerWidth } from '@/components/drawer/DrawerResizeHandle';
 import { adjustColor } from '@/components/weather/styleUtils';
 import { EventModal } from '@/components/calendar/EventModal';
 import { useCalendarEvents } from '@/hooks/useCalendarEvents';
@@ -33,7 +34,9 @@ export default function DrawerLayout() {
   const isIpadDevice = isIpad();
   const isPermanentDrawer = isWeb || isIpadDevice;
   const styles = useDrawerStyles();
-  const drawerWidth = isWeb ? typeof window !== 'undefined' ? Math.min(200, window.innerWidth * 0.22) : 220 : isIpadDevice ? 210 : 200;
+  const defaultDrawerWidth = isWeb ? typeof window !== 'undefined' ? Math.min(200, window.innerWidth * 0.22) : 220 : isIpadDevice ? 210 : 200;
+  // Web: drag the drawer's right edge to resize it (saved per browser).
+  const { width: drawerWidth, setWidth: setDrawerWidth, commit: commitDrawerWidth, reset: resetDrawerWidth } = useDrawerWidth(defaultDrawerWidth);
 
   const renderDrawerContent = useCallback((props: DrawerContentComponentProps) => (
     <DrawerContent 
@@ -189,6 +192,15 @@ export default function DrawerLayout() {
         }}
       />
       </Drawer>
+      {isWeb && (
+        <DrawerResizeHandle
+          width={drawerWidth}
+          onResize={setDrawerWidth}
+          onResizeEnd={commitDrawerWidth}
+          onReset={resetDrawerWidth}
+          accentColor={primaryColor}
+        />
+      )}
       <CalendarModalContainer />
     </View>
   );
