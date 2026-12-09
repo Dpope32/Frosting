@@ -5,6 +5,7 @@ import { DebouncedInput } from '../../shared/debouncedInput'
 import { isIpad } from '@/utils';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import type { Settings } from './utils'
+import { isRenderableImageUri } from '@/utils/imageUri'
 
 interface TopSectionProps {
   settings: Settings;
@@ -48,7 +49,7 @@ export function TopSection({
           onPress={pickImage} 
           overflow="hidden"
         >
-          {settings.profilePicture ? (
+          {isRenderableImageUri(settings.profilePicture) ? (
             <Image 
               source={buildImageSource(settings.profilePicture)} 
               style={{ width: 60, height: 60, borderRadius: 30 }} 

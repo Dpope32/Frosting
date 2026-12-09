@@ -87,20 +87,20 @@ export const FloatingActionSection = React.memo<FloatingActionSectionProps>(({ o
     Animated.parallel([
       Animated.spring(fabRotation, {
         toValue: 1,
-        useNativeDriver: true,
+        useNativeDriver: !isWeb,
         tension: 200,
         friction: 10,
       }),
       Animated.spring(fabScale, {
         toValue: 1.1,
-        useNativeDriver: true,
+        useNativeDriver: !isWeb,
         tension: 300,
         friction: 8,
       }),
       Animated.timing(backdropOpacity, {
         toValue: 1,
         duration: 200,
-        useNativeDriver: true,
+        useNativeDriver: !isWeb,
       }),
     ]).start(() => {
       if (isMountedRef.current) {
@@ -120,18 +120,18 @@ export const FloatingActionSection = React.memo<FloatingActionSectionProps>(({ o
         Animated.parallel([
           Animated.spring(anim.scale, {
             toValue: 1,
-            useNativeDriver: true,
+            useNativeDriver: !isWeb,
             tension: 400,
             friction: 8,
           }),
           Animated.timing(anim.opacity, {
             toValue: 1,
             duration: 150,
-            useNativeDriver: true,
+            useNativeDriver: !isWeb,
           }),
           Animated.spring(anim.translateY, {
             toValue: 0,
-            useNativeDriver: true,
+            useNativeDriver: !isWeb,
             tension: 400,
             friction: 10,
           }),
@@ -154,20 +154,20 @@ export const FloatingActionSection = React.memo<FloatingActionSectionProps>(({ o
     Animated.parallel([
       Animated.spring(fabRotation, {
         toValue: 0,
-        useNativeDriver: true,
+        useNativeDriver: !isWeb,
         tension: 300,
         friction: 12,
       }),
       Animated.spring(fabScale, {
         toValue: 1,
-        useNativeDriver: true,
+        useNativeDriver: !isWeb,
         tension: 400,
         friction: 10,
       }),
       Animated.timing(backdropOpacity, {
         toValue: 0,
         duration: 150,
-        useNativeDriver: true,
+        useNativeDriver: !isWeb,
       }),
     ]).start();
 
@@ -177,17 +177,17 @@ export const FloatingActionSection = React.memo<FloatingActionSectionProps>(({ o
         Animated.timing(anim.scale, {
           toValue: 0,
           duration: 80,
-          useNativeDriver: true,
+          useNativeDriver: !isWeb,
         }),
         Animated.timing(anim.opacity, {
           toValue: 0,
           duration: 80,
-          useNativeDriver: true,
+          useNativeDriver: !isWeb,
         }),
         Animated.timing(anim.translateY, {
           toValue: 20,
           duration: 80,
-          useNativeDriver: true,
+          useNativeDriver: !isWeb,
         }),
       ])
     );
@@ -211,11 +211,11 @@ export const FloatingActionSection = React.memo<FloatingActionSectionProps>(({ o
       Animated.timing(buttonAnim, {
         toValue: 0.85,
         duration: 80,
-        useNativeDriver: true,
+        useNativeDriver: !isWeb,
       }),
       Animated.spring(buttonAnim, {
         toValue: 1,
-        useNativeDriver: true,
+        useNativeDriver: !isWeb,
         tension: 400,
         friction: 25,
       }),
@@ -247,7 +247,7 @@ export const FloatingActionSection = React.memo<FloatingActionSectionProps>(({ o
     
     Animated.spring(animationRefs.fabScale, {
       toValue: 0.9,
-      useNativeDriver: true,
+      useNativeDriver: !isWeb,
       tension: 400,
       friction: 8,
     }).start();
@@ -258,7 +258,7 @@ export const FloatingActionSection = React.memo<FloatingActionSectionProps>(({ o
     
     Animated.spring(animationRefs.fabScale, {
       toValue: open ? 1.1 : 1,
-      useNativeDriver: true,
+      useNativeDriver: !isWeb,
       tension: 400,
       friction: 8,
     }).start();

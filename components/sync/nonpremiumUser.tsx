@@ -47,7 +47,7 @@ const JoiningOverlay = ({ colors, isDark, onDevToggle }: { colors: Colors; isDar
     const animation = Animated.timing(fadeAnim, {
       toValue: 1,
       duration: 300,
-      useNativeDriver: true,
+      useNativeDriver: !isWeb,
     });
     animation.start();
     return () => {

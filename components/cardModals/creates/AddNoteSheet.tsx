@@ -8,6 +8,7 @@ import type { Note, Attachment, Tag } from '@/types';
 import { useUserStore } from '@/store';
 import { useColorScheme } from '@/hooks';
 import { isIpad } from '@/utils';
+import { isRenderableImageUri } from '@/utils/imageUri';
 
 interface AddNoteSheetProps {
   isModalOpen: boolean;
@@ -160,7 +161,7 @@ export function AddNoteSheet({
                 shadowRadius={4}
                 elevation={isDark ? 0 : 2}
               >
-                {attachment.type === 'image' && (
+                {attachment.type === 'image' && isRenderableImageUri(attachment.url) && (
                   <>
                     <Image 
                       source={{ uri: attachment.url }}

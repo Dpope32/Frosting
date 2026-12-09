@@ -3,6 +3,7 @@ import { XStack, Text, Button, YStack } from 'tamagui';
 import { useColorScheme, Image } from 'react-native';
 import { isIpad } from '@/utils';
 import { Person } from '@/types';
+import { isRenderableImageUri } from '@/utils/imageUri';
 
 interface PeopleSelectorProps {
   people: Person[];
@@ -54,7 +55,7 @@ export function PeopleSelector({ people, selectedPeople, onPersonSelect }: Peopl
               height={isIpad() ? 46 : 42}
               overflow="hidden"
             >
-              {person.profilePicture ? (
+              {isRenderableImageUri(person.profilePicture) ? (
                 <Image
                   source={{ uri: person.profilePicture }}
                   style={{

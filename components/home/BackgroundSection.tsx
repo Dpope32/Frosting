@@ -104,7 +104,9 @@ export const BackgroundSection = () => {
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={{ position: 'absolute', width: '100%', height: '100%' }}
-              locations={[0, 0.2, 0.9, 1]}
+              // One stop per color. expo-linear-gradient already truncated the old 4-stop array to
+              // colors.length on every platform, so [0, 0.2, 0.9] is exactly what rendered before.
+              locations={[0, 0.2, 0.9]}
             />
             
             <LinearGradient

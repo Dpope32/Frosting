@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Image, ImageSourcePropType, Platform, TouchableOpacity, View } from 'react-native';
 import { YStack, Text } from 'tamagui';
 import { BackgroundStyle } from '@/constants';
@@ -79,6 +79,14 @@ export const OptimizedWallpaperButton = ({
     }
   }, [styleItem.value, getWallpaperImageSource]);
 
+  // When the image can't load (e.g. the wallpaper host is unreachable), show the labeled
+  // placeholder instead of an empty tile. Reset if the source changes so a retry can succeed.
+  const sourceUri = source && typeof source === 'object' && 'uri' in source ? source.uri : undefined;
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => {
+    setImageFailed(false);
+  }, [sourceUri]);
+
   // Memoize the glossy gradient colors based on dark mode
   const glossColors = useMemo(() => {
     if (isDark) {
@@ -121,19 +129,21 @@ export const OptimizedWallpaperButton = ({
             end={{ x: 1, y: 1 }}
             style={{ flex: 1, borderRadius: isIpad() ? 30 : 8 }}
           />
-        ) : source ? (
+        ) : source && !imageFailed ? (
           <View style={{ flex: 1 }}>
             <Image
               source={source}
               style={{ width: '100%', height: '100%', position: 'absolute', borderRadius: isIpad() ? 30 : 8 }}
-              onError={(error) => {
-                Sentry.captureException(error, {
-                  extra: {
-                    styleItem,
-                    source,
-                    operation: 'WallpaperImage_onError',
-                  },
+              onError={() => {
+                // Expected when the wallpaper host is unavailable; one Sentry exception per tile per
+                // render flooded the quota. Keep it as context for any real error instead.
+                Sentry.addBreadcrumb({
+                  category: 'wallpaper',
+                  message: `Wallpaper thumbnail failed to load: ${styleItem.value}`,
+                  level: 'warning',
+                  data: { uri: sourceUri },
                 });
+                setImageFailed(true);
               }}
             />
             <LinearGradient

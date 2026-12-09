@@ -107,13 +107,13 @@ export default function Index() {
 
       if (finishedOnboarding) {
         const pullStartTime = Date.now();
-        await pullLatestSnapshot();
+        await pullLatestSnapshot({ trigger: 'startup' });
         const pullEndTime = Date.now();
         const pullDuration = pullEndTime - pullStartTime;
         const pushStartTime = Date.now();
 
         const { pushSnapshot } = await import('@/sync/snapshotPushPull');
-        await pushSnapshot();
+        await pushSnapshot({ trigger: 'startup' });
         const pushEndTime = Date.now();
         const pushDuration = pushEndTime - pushStartTime;
         const totalTime = Date.now() - overallStartTime;

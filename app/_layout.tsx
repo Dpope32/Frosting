@@ -35,13 +35,18 @@ import { exportEncryptedState } from '@/sync/registrySyncManager';
 import { handleDeepLink } from '@/services/notifications/deepLinkHandler';  
 import { initializePremiumService } from '@/services';
 import { usePremiumVerification } from '@/hooks/sync/usePremiumVerification';
+import { createSentryEventGuard } from '@/utils/sentryEventGuard';
 
 Sentry.init({
   dsn: 'https://fc15d194ba82cd269fad099757600f7e@o4509079625662464.ingest.us.sentry.io/4509079639621632',
-  tracesSampleRate: 1.0,
+  // Errors are always sent (subject to the per-session repeat cap below); performance traces
+  // are sampled so routine sessions don't consume the event quota (previously 1.0 → 429s).
+  tracesSampleRate: 0.2,
   sendDefaultPii: true,
-  profilesSampleRate: 1.0,
-  environment: 'production'
+  profilesSampleRate: 1.0, // relative to sampled traces
+  environment: 'production',
+  // Drop repeats of an identical error beyond 3 per app session; first occurrences keep full context.
+  beforeSend: createSentryEventGuard(3),
 });
 
 const queryClient = new QueryClient({
@@ -200,20 +205,20 @@ useEffect(() => {
     try {
       if (nextAppState === 'active') {
         addSyncLog('📥 App resumed – pulling latest snapshot to merge remote changes', 'info');
-        await pullLatestSnapshot();
+        await pullLatestSnapshot({ trigger: 'resume' });
         
         setTimeout(() => {
           useTaskStore.getState().recalculateTodaysTasks();
         }, 500);
       } else if (nextAppState === 'background') {
-        await pushSnapshot();
+        await pushSnapshot({ trigger: 'background' });
       } else if (nextAppState === 'inactive') {
         setTimeout(async () => {
           if (AppState.currentState === 'inactive') {
             addSyncLog('📤 Still inactive after delay – pushing snapshot', 'info');
             
             try {
-              await pushSnapshot();
+              await pushSnapshot({ trigger: 'inactive' });
               addSyncLog('✅ Inactive push completed', 'success');
             } catch (e: any) {
               useRegistryStore.getState().setSyncStatus('error');

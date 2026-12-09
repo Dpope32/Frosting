@@ -3,6 +3,7 @@ import { XStack, YStack, Text } from 'tamagui'
 import { Image } from 'react-native'
 import { Project } from '@/types'
 import { isIpad } from '@/utils'
+import { isRenderableImageUri } from '@/utils/imageUri'
 
 interface ProjectCardDetailsProps {
   project: Project
@@ -125,7 +126,7 @@ export const ProjectCardDetails = ({ project, isDark, onEdit }: ProjectCardDetai
                 borderWidth={1}
                 borderColor={isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'}
               >
-                {person.profilePicture ? (
+                {isRenderableImageUri(person.profilePicture) ? (
                   <Image
                     source={{ uri: person.profilePicture }}
                     style={{ width: '100%', height: '100%' }}

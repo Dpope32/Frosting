@@ -67,7 +67,7 @@ export const createOrJoinWorkspace = async (
 
     await exportEncryptedState(useRegistryStore.getState().getAllStoreStates());
     addSyncLog('🔍 GET request source: sync/workspace.ts - Workspace join/create sync', 'verbose');
-    await Promise.all([pushSnapshot(), pullLatestSnapshot()]);
+    await Promise.all([pushSnapshot({ trigger: 'workspace-join' }), pullLatestSnapshot({ trigger: 'workspace-join' })]);
 
     return { id: workspaceId, inviteCode };
   }
@@ -98,7 +98,7 @@ export const createOrJoinWorkspace = async (
 
   await ensureWorkspaceKey(newWorkspace.id);
   await exportEncryptedState(useRegistryStore.getState().getAllStoreStates());
-  await pushSnapshot();
+  await pushSnapshot({ trigger: 'workspace-create' });
   return { id: newWorkspace.id, inviteCode: newInvite };
 };
 

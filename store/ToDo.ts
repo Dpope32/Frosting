@@ -317,7 +317,7 @@ const scheduleSnapshotPush = () => {
     const runPush = async () => {
       try {
         const { pushSnapshot } = await import('@/sync/snapshotPushPull');
-        await pushSnapshot();
+        await pushSnapshot({ trigger: 'task-change' });
       } catch (err) {
         // Swallow errors here; sync logs/Sentry handle details inside pushSnapshot
       }

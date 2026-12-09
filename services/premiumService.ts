@@ -137,14 +137,14 @@ class PremiumService {
    */
   private async handleFirstTimePremiumActivation() {
     try {
-      await pullLatestSnapshot();
+      await pullLatestSnapshot({ trigger: 'premium-activation' });
       
       // Small delay to ensure pull is complete
       await new Promise(resolve => setTimeout(resolve, 1000));
       
       // Then push current local data to ensure it's backed up
       addSyncLog('📤 Pushing local data to workspace', 'info');
-      await pushSnapshot();
+      await pushSnapshot({ trigger: 'premium-activation' });
       
     } catch (error) {
       addSyncLog('⚠️ Error during first-time premium sync', 'warning', error instanceof Error ? error.message : String(error));

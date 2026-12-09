@@ -46,7 +46,7 @@ export default function WelcomeScreen({ onComplete }: { onComplete: () => void }
         Animated.timing(descriptionTranslateY, {
           toValue: 0,
           duration: 600,
-          useNativeDriver: true,
+          useNativeDriver: !isWeb,
         }).start();
       }
       
@@ -55,7 +55,7 @@ export default function WelcomeScreen({ onComplete }: { onComplete: () => void }
         Animated.timing(syncSectionTranslateY, {
           toValue: 0,
           duration: 600,
-          useNativeDriver: true,
+          useNativeDriver: !isWeb,
         }).start();
       }
     });

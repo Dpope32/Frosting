@@ -27,6 +27,7 @@ import { DRAWER_ICONS } from "@/constants";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 // @ts-ignore
 import { DrawerActions } from "@react-navigation/native";
+import { isRenderableImageUri } from "@/utils/imageUri";
 
 export const DrawerContent = memo(
   ({
@@ -56,7 +57,7 @@ export const DrawerContent = memo(
     const today = `${todayDate.getFullYear()}-${String(
       todayDate.getMonth() + 1
     ).padStart(2, "0")}-${String(todayDate.getDate()).padStart(2, "0")}`;
-    const imageSource = profilePicture
+    const imageSource = isRenderableImageUri(profilePicture)
       ? { uri: profilePicture }
       : require("@/assets/images/adaptive-icon.png");
     const { showToast } = useToastStore();

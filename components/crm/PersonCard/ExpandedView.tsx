@@ -8,6 +8,7 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import type { Person } from '@/types';
 import { formatPhoneNumber } from './utils';
 import { isIpad } from '@/utils';
+import { isRenderableImageUri } from '@/utils/imageUri';
 
 export type ExpandedViewProps = {
   isExpanded: boolean;
@@ -175,7 +176,7 @@ function renderContent(person: Person, isDark: boolean, nicknameColor: string, f
     <YStack gap="$4" paddingRight="$4" paddingLeft="$4" paddingTop="$4" paddingBottom="$3">
       <XStack gap="$4" alignItems="flex-start">
         <View style={styles.avatarContainer}>
-          {person.profilePicture && !imageLoadFailed ? (
+          {isRenderableImageUri(person.profilePicture) && !imageLoadFailed ? (
             <Image
               source={{ uri: person.profilePicture }}
               style={styles.avatar}

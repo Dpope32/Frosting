@@ -11,6 +11,7 @@ import { LongPressDelete } from "@/components/common/LongPressDelete";
 import { usePeopleStore } from "@/store/People";
 import { useToastStore } from "@/store";
 import { addSyncLog } from '@/components/sync/syncUtils';
+import { isRenderableImageUri } from '@/utils/imageUri';
 
 type CollapsedViewProps = {
   person: Person;
@@ -128,7 +129,7 @@ export default function CollapsedView({
           <XStack alignItems="center" gap="$1" style={styles.cardContent as any}>
             <View style={[styles.avatarContainer, applyWebStyle('avatarContainer')] as any}>
               <View style={[styles.avatarWrapper, applyWebStyle('avatarWrapper')] as any}>
-                {person.profilePicture && !imageLoadFailed ? (
+                {isRenderableImageUri(person.profilePicture) && !imageLoadFailed ? (
                   <Image
                     source={{ uri: person.profilePicture }}
                     width={Platform.OS === 'web' ? 80 : isIpad() ? 60 : 40}

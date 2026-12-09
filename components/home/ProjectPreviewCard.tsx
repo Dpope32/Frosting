@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import * as Haptics from 'expo-haptics'
 import { Project } from '@/types'
 import { isIpad, getPriorityColor } from '@/utils'
+import { isRenderableImageUri } from '@/utils/imageUri'
 
 interface ProjectPreviewCardProps {
   project: Project
@@ -167,7 +168,7 @@ export function ProjectPreviewCard({ project, onPress }: ProjectPreviewCardProps
                     height={isIpad() ? 22 : 18}
                     marginBottom={isIpad() ? 0 : 0}
                   >
-                    {person.profilePicture ? (
+                    {isRenderableImageUri(person.profilePicture) ? (
                       <Image
                         source={{ uri: person.profilePicture }}
                         style={{ width: '100%', height: '100%'}}

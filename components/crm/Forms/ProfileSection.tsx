@@ -1,6 +1,7 @@
 import React from 'react'
 import { Image, Pressable, Switch } from 'react-native'
 import { Circle, Text, XStack, YStack } from 'tamagui'
+import { isRenderableImageUri } from '@/utils/imageUri'
 
 type ProfileSectionProps = {
   profilePicture?: string
@@ -28,7 +29,7 @@ export function ProfileSection({
 }: ProfileSectionProps) {
   return (
     <YStack width={90} gap="$4" alignItems="center">
-      {profilePicture ? (
+      {isRenderableImageUri(profilePicture) ? (
         <Pressable onPress={onPickImage}>
           <Image
             source={{ uri: profilePicture }}

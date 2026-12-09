@@ -15,6 +15,7 @@ import { SimpleImageViewer } from './SimpleImageViewer';
 import { TagChip } from './TagChip';
 import { isIpad } from '@/utils';
 import { CachedImage } from '@/components/common/CachedImage';
+import { isRenderableImageUri } from '@/utils/imageUri';
 import { addSyncLog } from '@/components/sync/syncUtils';
 
 type NoteCardProps = {
@@ -72,7 +73,9 @@ export const NoteCard = ({
       );
     }
 
-    return validImageAttachments;
+    // Display-only: on web, hide images that live on another device's file system (synced
+    // file:// URIs from iOS). The attachment data itself is left intact.
+    return validImageAttachments.filter(att => isRenderableImageUri(att.url));
   }, [note.attachments, note.title]);
 
   const hasMarkdown = useMemo(() => {
