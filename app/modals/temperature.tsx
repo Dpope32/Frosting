@@ -121,7 +121,7 @@ export default function TemperatureScreen() {
               position="absolute"
               left="$4"
             />
-            <YStack alignItems="center" gap={4}>
+            <XStack alignItems="baseline" gap={12}>
               <Text fontSize={isWeb ? 24 : 20} pb="$1" fontFamily="$body" fontWeight="600" color={isDark ? "$gray100" : "$gray900"}>
                 Weather Forecast
               </Text>
@@ -130,7 +130,7 @@ export default function TemperatureScreen() {
                   As of {new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                 </Text>
               )}
-            </YStack>
+            </XStack>
           </XStack>
 
           {todayForecast && (

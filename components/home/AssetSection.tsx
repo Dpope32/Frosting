@@ -8,7 +8,7 @@ import { PortfolioQueryData, Stock } from '@/types';
 import { PortfolioTable } from '@/components/home/PortfolioTable';
 import { calculateBuyIndicator, calculateReturns } from '@/services';
 
-export function AssetSection({ onAddToWatchlist }: { onAddToWatchlist: () => void }) {
+export function AssetSection({ onAddToWatchlist, title }: { onAddToWatchlist: () => void; title?: string }) {
   const { data, isLoading, refetch } = usePortfolioQuery();
   const stockData = data as PortfolioQueryData | undefined;
   const { watchlist } = usePortfolioStore();
@@ -44,6 +44,18 @@ export function AssetSection({ onAddToWatchlist }: { onAddToWatchlist: () => voi
   return (
     <YStack>
       <XStack mb="$3" alignItems="center">
+        {title ? (
+          <Text
+            fontFamily="$body"
+            color="#dbd0c6"
+            fontSize={22}
+            fontWeight="bold"
+            mr="$4"
+            style={{ textShadowColor: 'rgba(219, 208, 198, 0.15)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 4 }}
+          >
+            {title}
+          </Text>
+        ) : null}
         <Button
           backgroundColor={activeTab === 'portfolio' ? 'rgba(219, 208, 198, 0.2)' : 'transparent'}
           br={8}

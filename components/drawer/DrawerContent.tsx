@@ -13,7 +13,6 @@ import {
 } from "react-native";
 import { XStack, YStack } from "tamagui";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
-import { ChangeLogButton } from "./changeLogButton";
 import { LegalButton } from "./LegalButton";
 // @ts-ignore
 import { DrawerContentScrollView, DrawerItem } from "@react-navigation/drawer";
@@ -265,11 +264,10 @@ export const DrawerContent = memo(
         </View>
         <XStack
           alignItems="center"
-          justifyContent="space-between"
+          justifyContent="flex-start"
           marginBottom={isWeb ? 16 :32}
           paddingHorizontal={isWeb ? 2 : isIpadDevice ? 20 : 16}
         >
-          <ChangeLogButton />
           <LegalButton />
         </XStack>
       </View>

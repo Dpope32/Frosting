@@ -31,12 +31,13 @@ export const useDrawerStyles = () => {
       backgroundColor
     },
     profileImage: {
-      width: isWeb ? 40 : 40,
-      height: isWeb ? 40 : 40,
-      borderRadius: isWeb ?  20 : 20,
+      // Smaller on web so the name and verified badge clear the narrow permanent drawer's edge.
+      width: isWeb ? 30 : 40,
+      height: isWeb ? 30 : 40,
+      borderRadius: isWeb ? 15 : 20,
       borderWidth: 1,
       borderColor: isDark ? "rgba(255, 255, 255, 0.29)" : "rgba(0,0,0,0.5)",
-      marginRight: 12
+      marginRight: isWeb ? 8 : 12
     },
     username: {
       color: textColor,

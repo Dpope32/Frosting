@@ -1,5 +1,4 @@
 export * from './Backgrounds';
-export * from './changelog';
 export * from './Colors';
 export * from './devNotes';
 export * from './drawerIcons';

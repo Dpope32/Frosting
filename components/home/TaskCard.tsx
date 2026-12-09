@@ -221,11 +221,14 @@ export const TaskCard = React.memo<TaskCardProps>(({
         overflow="hidden"
         borderColor="rgba(52, 54, 55, 0.9)"
         style={{
-          borderLeftWidth: 2.5,
-          borderLeftColor: calculatedCategoryColor,
           position: 'relative',
           overflow: 'hidden',
           ...(Platform.OS === 'web' ? {
+            // Every card on the web grid is the same height; long titles clamp to two lines.
+            height: WEB_CARD_HEIGHT,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
             boxShadow: '0 2px 8px rgba(0, 0, 0, 0.2)',
             transition: 'transform 0.2s, box-shadow 0.2s',
             ':hover': {
@@ -264,6 +267,7 @@ export const TaskCard = React.memo<TaskCardProps>(({
           <View style={styles.textContainer}>
             <Text 
               fontFamily="$body"
+              numberOfLines={isWeb ? 2 : undefined}
               color="rgb(232, 230, 227)" 
               fontSize={isIpad() ? 16 : 14}
               fontWeight="500"
@@ -324,6 +328,9 @@ export const TaskCard = React.memo<TaskCardProps>(({
 })
 
 TaskCard.displayName = 'TaskCard'
+
+/** Fixed height of a task card in the web grid: two title lines plus the chip row. */
+export const WEB_CARD_HEIGHT = 72;
 
 const styles = StyleSheet.create({
   container: {

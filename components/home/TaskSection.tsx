@@ -3,12 +3,13 @@ import { Pressable, Platform as RNPlatform, useColorScheme, Text as RNText, Plat
 import { isWeb, Stack, Text, XStack, YStack } from 'tamagui'
 import { Ionicons } from '@expo/vector-icons'
 import * as Haptics from 'expo-haptics'
-import { TaskCard } from '@/components/home/TaskCard'
+import { TaskCard, WEB_CARD_HEIGHT } from '@/components/home/TaskCard'
+import { TaskContextMenu, TaskContextMenuItem } from '@/components/home/TaskContextMenu'
 import { Button } from 'tamagui' 
 import { Task } from '@/types/task'
 import { RecommendationChipHome } from '@/constants'
 import { addDevTasks } from '@/services/dev/devTasks'
-import { useRecommendationStore, useUserStore } from '@/store'
+import { useRecommendationStore, useUserStore, useEditTaskStore, useToastStore } from '@/store'
 import { YearCompleteSection } from '@/components/home/YearCompleteSection'
 import { format } from 'date-fns'
 import { isIpad } from '@/utils'
@@ -29,6 +30,7 @@ export const TaskSection = React.memo<TaskSectionProps>(({
   todaysTasks,
   toggleTaskCompletion,
   deleteTask,
+  onAddTaskPress,
   onTaskListPress
 }) => {
   const openRecommendationModal = useRecommendationStore(s => s.openModal)
@@ -39,6 +41,21 @@ export const TaskSection = React.memo<TaskSectionProps>(({
   const [easterEggVisible, setEasterEggVisible] = useState(false);
   const easterEggTimeout = useRef<NodeJS.Timeout | null>(null);
   const backgroundColor = React.useMemo(() => isDark ? "rgba(0, 0, 0, 0.5)" : "rgba(0, 0, 0, 0.1)",[isDark])
+  const showToast = useToastStore(s => s.showToast)
+
+  // Web: right-click menu and ctrl/cmd-click multi-select on the task grid.
+  const [menu, setMenu] = useState<{ x: number; y: number; task: Task } | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const closeMenu = React.useCallback(() => setMenu(null), [])
+
+  // The grid shows at most WEB_VISIBLE_ROWS rows and scrolls; fade the bottom edge while more is below.
+  const gridRef = useRef<HTMLDivElement | null>(null)
+  const [moreBelow, setMoreBelow] = useState(false)
+  const updateMoreBelow = React.useCallback(() => {
+    const el = gridRef.current
+    if (!el) return
+    setMoreBelow(el.scrollTop + el.clientHeight < el.scrollHeight - 4)
+  }, [])
   
   const uniqueTasks = useMemo(() => {
     const taskGroups: Record<string, Task[]> = {};
@@ -59,7 +76,75 @@ export const TaskSection = React.memo<TaskSectionProps>(({
       return tasks[0];
     });
   }, [todaysTasks, todayLocalStr]);
-  
+
+  // Drop selections for tasks that are gone (deleted here or by a sync pull).
+  React.useEffect(() => {
+    setSelectedIds(prev => {
+      if (prev.size === 0) return prev
+      const live = new Set(uniqueTasks.map(t => t.id))
+      const next = new Set([...prev].filter(id => live.has(id)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [uniqueTasks])
+
+  React.useEffect(() => {
+    if (!isWeb) return
+    updateMoreBelow()
+    const el = gridRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(updateMoreBelow)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [uniqueTasks.length, updateMoreBelow])
+
+  React.useEffect(() => {
+    if (!isWeb || selectedIds.size === 0) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedIds(new Set())
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [selectedIds.size])
+
+  const toggleSelected = React.useCallback((id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  const deleteTasksWithConfirm = React.useCallback((tasks: Task[]) => {
+    if (tasks.length === 0) return
+    const message = tasks.length === 1
+      ? `Delete "${tasks[0].name}"?`
+      : `Delete ${tasks.length} tasks?\n\n${tasks.map(t => `• ${t.name}`).join('\n')}`
+    if (!window.confirm(message)) return
+    tasks.forEach(t => deleteTask(t.id))
+    setSelectedIds(new Set())
+    showToast(tasks.length === 1 ? 'Task deleted' : `${tasks.length} tasks deleted`, 'success', { position: 'top-right' })
+  }, [deleteTask, showToast])
+
+  const menuItems = React.useMemo<TaskContextMenuItem[]>(() => {
+    if (!menu) return []
+    const { task } = menu
+    const selectedTasks = uniqueTasks.filter(t => selectedIds.has(t.id))
+    if (selectedIds.has(task.id) && selectedTasks.length > 1) {
+      return [
+        { key: 'delete-selected', label: `Delete ${selectedTasks.length} selected`, icon: 'trash-outline', destructive: true, onSelect: () => deleteTasksWithConfirm(selectedTasks) },
+        { key: 'clear', label: 'Clear selection', icon: 'close-circle-outline', onSelect: () => setSelectedIds(new Set()) },
+      ]
+    }
+    const done = !!task.completionHistory[todayLocalStr]
+    return [
+      { key: 'toggle', label: done ? 'Mark not done' : 'Mark done', icon: done ? 'arrow-undo-outline' : 'checkmark-circle-outline', onSelect: () => toggleTaskCompletion(task.id) },
+      { key: 'edit', label: 'Edit', icon: 'create-outline', onSelect: () => useEditTaskStore.getState().openModal(task) },
+      { key: 'select', label: selectedIds.has(task.id) ? 'Deselect' : 'Select (Ctrl+click)', icon: selectedIds.has(task.id) ? 'remove-circle-outline' : 'add-circle-outline', onSelect: () => toggleSelected(task.id) },
+      { key: 'delete', label: 'Delete', icon: 'trash-outline', destructive: true, onSelect: () => deleteTasksWithConfirm([task]) },
+    ]
+  }, [menu, uniqueTasks, selectedIds, todayLocalStr, toggleTaskCompletion, toggleSelected, deleteTasksWithConfirm])
+
 
   const handleToggleTask = React.useCallback((id: string) => {
     toggleTaskCompletion(id);
@@ -202,6 +287,32 @@ export const TaskSection = React.memo<TaskSectionProps>(({
             </Button>
           )}
         </XStack>
+        {isWeb && (
+          <Pressable
+            onPress={onAddTaskPress}
+            accessibilityRole="button"
+            accessibilityLabel="Add task"
+            style={({ pressed }) => ({
+              opacity: pressed ? 0.7 : 1,
+              width: 30,
+              height: 30,
+              justifyContent: 'center',
+              alignItems: 'center',
+              marginLeft: 'auto',
+            })}
+          >
+            <Ionicons
+              name="add"
+              size={24}
+              color="#dbd0c6"
+              style={{
+                textShadowColor: 'rgba(219, 208, 198, 0.15)',
+                textShadowOffset: { width: 0, height: 0 },
+                textShadowRadius: 4,
+              }}
+            />
+          </Pressable>
+        )}
       </XStack>
 
       <TaskProgressBar 
@@ -219,35 +330,65 @@ export const TaskSection = React.memo<TaskSectionProps>(({
           uniqueTasks.length === 0 ? (
             recommendationChips
           ) : (
-            <div style={{
+            <>
+            <div
+              ref={gridRef}
+              onScroll={updateMoreBelow}
+              style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-              gap: 10,
-              alignItems: 'flex-start',
-              justifyItems: 'flex-start',
-              width: '95%',
-              maxHeight: uniqueTasks.length > 4 ? '200px' : 'auto',
-              overflowY: uniqueTasks.length > 4 ? 'auto' : 'visible',
+              gridAutoRows: WEB_CARD_HEIGHT,
+              gap: WEB_GRID_GAP,
+              alignItems: 'stretch',
+              width: '100%',
+              boxSizing: 'border-box',
+              maxHeight: WEB_VISIBLE_ROWS * WEB_CARD_HEIGHT + (WEB_VISIBLE_ROWS - 1) * WEB_GRID_GAP + 2 * WEB_GRID_PADDING,
+              overflowY: 'auto',
               scrollbarWidth: 'thin',
-              scrollbarColor: 'rgba(219, 208, 198, 0.3) rgba(0, 0, 0, 0.1)',
-              padding: '10px'
+              scrollbarColor: 'rgba(219, 208, 198, 0.3) transparent',
+              scrollbarGutter: 'stable',
+              padding: WEB_GRID_PADDING,
+              ...(moreBelow ? {
+                maskImage: 'linear-gradient(to bottom, black calc(100% - 36px), transparent)',
+                WebkitMaskImage: 'linear-gradient(to bottom, black calc(100% - 36px), transparent)',
+              } : {}),
             }}>
               {uniqueTasks.map((task: Task) => {
                 const isCompleted = task.completionHistory[todayLocalStr] || false;
+                const isSelected = selectedIds.has(task.id);
+                // Ctrl/Cmd-click selects instead of reaching the card (so it never toggles the checkbox).
+                const captureModifierClick = (e: any) => {
+                  if (!(e.ctrlKey || e.metaKey)) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (e.type === 'click') toggleSelected(task.id);
+                };
                 
                 return (
                   <div key={task.id} style={{ 
                     marginBottom: 0,
                     width: '100%',
+                    height: WEB_CARD_HEIGHT,
+                    borderRadius: 12,
+                    outline: isSelected ? '2px solid rgba(219, 208, 198, 0.85)' : 'none',
+                    outlineOffset: 1,
                     transition: 'transform 0.2s ease',
-                    transform: 'translateY(0)',
                     cursor: 'default'
                   }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu({ x: e.clientX, y: e.clientY, task });
+                  }}
+                  onPointerDownCapture={captureModifierClick}
+                  onMouseDownCapture={captureModifierClick}
+                  onPointerUpCapture={captureModifierClick}
+                  onMouseUpCapture={captureModifierClick}
+                  onClickCapture={captureModifierClick}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.transform = 'translateY(-2px)';
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.transform = '';
                   }}>
                     <TaskCard
                       title={task.name}
@@ -264,6 +405,8 @@ export const TaskSection = React.memo<TaskSectionProps>(({
                 );
               })}
             </div>
+            <TaskContextMenu position={menu} items={menuItems} onClose={closeMenu} />
+            </>
           )
         ) : (
           <>
@@ -348,3 +491,7 @@ export const TaskSection = React.memo<TaskSectionProps>(({
 })
 
 TaskSection.displayName = 'TaskSection'
+
+const WEB_VISIBLE_ROWS = 3
+const WEB_GRID_GAP = 10
+const WEB_GRID_PADDING = 10

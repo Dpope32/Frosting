@@ -246,13 +246,8 @@ export const LandingPage = React.memo(() => {
                     : '0px 4px 24px rgba(0, 0, 0, 0.15), inset 0px 0px 1px rgba(255, 255, 255, 0.2)'
                 }}
               >
-                <XStack justifyContent="space-between" alignItems="center">
-                  <Text fontFamily="$body" color="#dbd0c6" fontSize={22} fontWeight="bold" marginBottom="$2" paddingLeft="$4" style={{ textShadowColor: 'rgba(219, 208, 198, 0.15)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 4 }}>
-                    Asset Tracker
-                  </Text>
-                </XStack>
-                <Stack padding="$2" minHeight={100}>
-                  <AssetSection onAddToWatchlist={() => setWatchlistModalOpen(true)} />
+                <Stack padding="$2" paddingLeft="$4" minHeight={100}>
+                  <AssetSection title="Asset Tracker" onAddToWatchlist={() => setWatchlistModalOpen(true)} />
                 </Stack>
               </Stack>
             </Animated.View>
