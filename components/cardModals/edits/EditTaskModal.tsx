@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { Form, ScrollView} from 'tamagui'
+import { YStack, ScrollView} from 'tamagui'
 import { Platform, Keyboard, KeyboardEvent } from 'react-native'
 import { Task, TaskPriority, TaskCategory, RecurrencePattern, WeekDay, Tag } from '@/types'
 import { useProjectStore } from '@/store/ToDo'
@@ -215,7 +215,8 @@ export function EditTaskModal({ open, onOpenChange, isDark }: EditTaskModalProps
       keyboardOffset={keyboardOffset}
     >
       <ScrollView contentContainerStyle={{}} keyboardShouldPersistTaps="handled">
-        <Form gap={isIpad() ? "$2.5" : "$2.5"} px={isIpad() ? 6 : 4} py={isIpad() ? 4 : 2} pb={12}>
+        {/* A plain stack, not a <form>: on web a native submit reloads the page. */}
+        <YStack gap={isIpad() ? "$2.5" : "$2.5"} px={isIpad() ? 6 : 4} py={isIpad() ? 4 : 2} pb={12}>
           <DebouncedInput
             ref={nameInputRef}
             style={[styles.input, { backgroundColor: isDark ? 'rgba(0, 0, 0, 0.1)' : 'rgba(0, 0, 0, 0.05)', color: isDark ? '#fff' : '#000' }]}
@@ -252,14 +253,12 @@ export function EditTaskModal({ open, onOpenChange, isDark }: EditTaskModalProps
           />
           <CategorySelector selectedCategory={editedTask.category} onCategorySelect={handleCategorySelect}/>
           <TagSelector onTagsChange={handleTagChange} tags={editedTask.tags || []}/>
-          <Form.Trigger asChild>
-            <SubmitButton
-              isSubmitting={isSubmitting}
-              preferences={preferences}
-              onPress={handleUpdateTask}
-            />
-          </Form.Trigger>
-        </Form>
+          <SubmitButton
+            isSubmitting={isSubmitting}
+            preferences={preferences}
+            onPress={handleUpdateTask}
+          />
+        </YStack>
       </ScrollView>
     </Base>
   );

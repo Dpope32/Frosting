@@ -8,11 +8,14 @@ export const TitleContent = ({
   nameInputRef,
   taskName,
   handleTaskNameChange,
+  onSubmit,
 }: {
   isDark: boolean;
   nameInputRef: React.RefObject<TextInput>;
   taskName: string;
   handleTaskNameChange: (text: string) => void;
+  /** Enter / the keyboard's Done key adds the task. */
+  onSubmit?: () => void;
 }) => {
   return (
     <View
@@ -54,6 +57,9 @@ export const TitleContent = ({
           }
           value={taskName}
           onChangeText={handleTaskNameChange}
+          onSubmitEditing={onSubmit}
+          returnKeyType="done"
+          blurOnSubmit={false}
           autoCapitalize="sentences"
           autoCorrect={true}
           spellCheck={true}

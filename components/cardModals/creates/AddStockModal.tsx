@@ -17,7 +17,9 @@ import {
   ErrorMessage, 
   StockSearchResults, 
   ActionButton,
-  useStockStyles
+  useStockStyles,
+  AvgCostInput,
+  parseCostInput
 } from '@/components/stocks'
 
 export function AddStockModal() {
@@ -44,6 +46,7 @@ interface AddStockModalContentProps {
 
 export function AddStockModalContent({ open, onOpenChange }: AddStockModalContentProps) {
   const [formData, setFormData] = useState({ ticker: '', quantity: '', name: '' })
+  const [avgCost, setAvgCost] = useState('')
   const [error, setError] = useState('')
   const [searchResults, setSearchResults] = useState<StockData[]>([])
   const [stocksInitialized, setStocksInitialized] = useState(false)
@@ -81,6 +84,7 @@ export function AddStockModalContent({ open, onOpenChange }: AddStockModalConten
   useEffect(() => {
     if (open) {
       setFormData({ ticker: '', quantity: '', name: '' })
+      setAvgCost('')
       setHasExplicitSelection(false)
       setError('')
       setSearchResults([])
@@ -187,10 +191,12 @@ export function AddStockModalContent({ open, onOpenChange }: AddStockModalConten
         return
       }
 
+      const purchasePrice = parseCostInput(avgCost)
       const newStock: Stock = {
         symbol: formData.ticker.toUpperCase(),
         quantity: quantityNum,
-        name: formData.name
+        name: formData.name,
+        ...(purchasePrice !== undefined ? { purchasePrice } : {})
       }
 
       const updatedPortfolio = [...portfolioData, newStock]
@@ -205,7 +211,7 @@ export function AddStockModalContent({ open, onOpenChange }: AddStockModalConten
       console.error('Error saving stock:', err)
       setError('Failed to add stock. Please try again.')
     }
-  }, [formData, onOpenChange, queryClient, showToast])
+  }, [formData, avgCost, onOpenChange, queryClient, showToast])
 
   const isFormValid = useMemo(() => {
     return formData.ticker.trim() !== '' && 
@@ -273,6 +279,8 @@ export function AddStockModalContent({ open, onOpenChange }: AddStockModalConten
             isDark={isDark}
           />
         </YStack>
+
+        <AvgCostInput value={avgCost} onChange={setAvgCost} primaryColor={primaryColor} isDark={isDark} />
         
         <ErrorMessage 
           message={error} 

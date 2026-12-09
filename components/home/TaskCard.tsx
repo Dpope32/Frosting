@@ -167,13 +167,14 @@ export const TaskCard = React.memo<TaskCardProps>(({
 
     Animated.sequence([
       Animated.timing(animatedScale, {
-        toValue: 0.85,
-        duration: 100,
+        toValue: 0.8,
+        duration: 90,
         useNativeDriver: !isWeb,
       }),
-      Animated.timing(animatedScale, {
+      Animated.spring(animatedScale, {
         toValue: 1,
-        duration: 150,
+        friction: 3,
+        tension: 220,
         useNativeDriver: !isWeb,
       })
     ]).start();

@@ -7,6 +7,7 @@ import { PortfolioQueryData } from '@/types/stocks';
 import { ReturnType } from '@/services/stocks/calculationService';
 import { Stock } from '@/types/stocks';
 import { usePortfolioStore } from '@/store'
+import { holdingPnl, totalPnl, formatPnlAmount, formatPnlPercent } from '@/utils/pnl'
 
 interface PortfolioTableProps {
   activeTab: 'portfolio' | 'watchlist';
@@ -53,36 +54,40 @@ export function PortfolioTable({
   
   // Responsive column widths
   const getColumnWidth = (column: string) => {
+    // Portfolio rows add up to about 100%: symbol, Q, price, value, PnL, 7 return columns, buy.
     if (isSmallScreen) {
-      switch (column) {
-        case 'symbol': return '12%';
-        case 'quantity': return '6%';
-        case 'price': return '12%';
-        case 'value': return '12%';
-        case 'percentage': return '9%';
-        case 'buy': return '10%';
-        default: return '8%';
-      }
-    } else if (isMediumScreen) {
-      switch (column) {
-        case 'symbol': return '11%';
-        case 'quantity': return '5%';
-        case 'price': return '11%';
-        case 'value': return '11%';
-        case 'percentage': return '8%';
-        case 'buy': return '9%';
-        default: return '8%';
-      }
-    } else {
-      // Large screen
       switch (column) {
         case 'symbol': return '10%';
         case 'quantity': return '5%';
         case 'price': return '10%';
+        case 'value': return '11%';
+        case 'pnl': return '14%';
+        case 'percentage': return '6%';
+        case 'buy': return '9%';
+        default: return '6%';
+      }
+    } else if (isMediumScreen) {
+      switch (column) {
+        case 'symbol': return '9%';
+        case 'quantity': return '5%';
+        case 'price': return '9%';
         case 'value': return '10%';
-        case 'percentage': return '8%';
+        case 'pnl': return '13%';
+        case 'percentage': return '6.5%';
         case 'buy': return '8%';
-        default: return '8%';
+        default: return '6.5%';
+      }
+    } else {
+      // Large screen
+      switch (column) {
+        case 'symbol': return '9%';
+        case 'quantity': return '5%';
+        case 'price': return '9%';
+        case 'value': return '10%';
+        case 'pnl': return '12%';
+        case 'percentage': return '6.5%';
+        case 'buy': return '8%';
+        default: return '6.5%';
       }
     }
   };
@@ -128,6 +133,9 @@ export function PortfolioTable({
         <Text width={getColumnWidth('price')} color="#dbd0c6" fontSize={headerFontSize} fontWeight="500" fontFamily="$body">Price</Text>
         {activeTab === 'portfolio' && (
           <Text width={getColumnWidth('value')} color="#dbd0c6" fontSize={headerFontSize} fontWeight="500" fontFamily="$body">Value</Text>
+        )}
+        {activeTab === 'portfolio' && (
+          <Text width={getColumnWidth('pnl')} color="#dbd0c6" fontSize={headerFontSize} fontWeight="500" fontFamily="$body">PnL</Text>
         )}
         <Text width={getColumnWidth('percentage')} color="#dbd0c6" fontSize={headerFontSize} fontWeight="500" fontFamily="$body">Today</Text>
         <Text width={getColumnWidth('percentage')} color="#dbd0c6" fontSize={headerFontSize} fontWeight="500" fontFamily="$body">YTD</Text>
@@ -193,6 +201,20 @@ export function PortfolioTable({
                 {typeof totalValue === 'number' && !isNaN(totalValue) ? `$${totalValue.toFixed(2)}` : 'N/A'}
               </Text>
             )}
+            {activeTab === 'portfolio' && (() => {
+              const pnl = holdingPnl(stock, currentPrice);
+              return (
+                <Text
+                  width={getColumnWidth('pnl')}
+                  color={pnl ? getValueColor('portfolio', pnl.amount, '', isDark) : (isDark ? "#777" : "#999")}
+                  fontSize={bodyFontSize}
+                  fontFamily="$body"
+                  numberOfLines={1}
+                >
+                  {pnl ? `${formatPnlAmount(pnl.amount)} (${formatPnlPercent(pnl.percent)})` : '—'}
+                </Text>
+              );
+            })()}
             <Text width={getColumnWidth('percentage')} color={getValueColor('portfolio', todayChangePercent, '', isDark)} fontSize={bodyFontSize} fontFamily="$body">
               {renderReturn(todayChangePercent)}
             </Text>
@@ -308,6 +330,21 @@ export function PortfolioTable({
           <Text width={getColumnWidth('value')} color={getValueColor('portfolio', totalPortfolioValue, '', isDark)} fontSize={bodyFontSize} fontWeight="500" fontFamily="$body">
             ${currentTotalValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </Text>
+          {(() => {
+            const total = stockData ? totalPnl(stocks, stockData.prices ?? {}) : null;
+            return (
+              <Text
+                width={getColumnWidth('pnl')}
+                color={total ? getValueColor('portfolio', total.amount, '', isDark) : (isDark ? "#777" : "#999")}
+                fontSize={bodyFontSize}
+                fontWeight="500"
+                fontFamily="$body"
+                numberOfLines={1}
+              >
+                {total ? `${formatPnlAmount(total.amount)} (${formatPnlPercent(total.percent)})` : ''}
+              </Text>
+            );
+          })()}
           <Text width={getColumnWidth('percentage')} color={isDark ? "#e6e6e6" : "#000"} fontSize={bodyFontSize} fontFamily="$body"></Text>
           <Text width={getColumnWidth('percentage')} color={isDark ? "#e6e6e6" : "#000"} fontSize={bodyFontSize} fontFamily="$body"></Text>
           <Text width={getColumnWidth('percentage')} color={isDark ? "#e6e6e6" : "#000"} fontSize={bodyFontSize} fontFamily="$body"></Text>

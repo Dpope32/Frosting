@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Platform, Keyboard, KeyboardEvent, TextInput, View, InteractionManager } from 'react-native'
-import { Form, ScrollView, isWeb } from 'tamagui'
+import { YStack, ScrollView, isWeb } from 'tamagui'
 import { format } from 'date-fns'
 import * as Haptics from 'expo-haptics'
 
@@ -301,6 +301,8 @@ export function NewTaskModal({
         recurrenceDate: newTask.recurrenceDate,
       };
 
+      // Save first, close second: the card is on screen the moment the modal goes away.
+      addTask(taskToAdd);
       onOpenChange(false);
       if (Platform.OS !== "web")
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -349,7 +351,6 @@ export function NewTaskModal({
               }
             }
 
-            addTask(taskToAdd);
             if (taskToAdd.showInCalendar) {
               // Only generate events for THIS task, not all tasks
               syncSingleTaskToCalendar(taskToAdd);
@@ -358,9 +359,8 @@ export function NewTaskModal({
               scheduleNotificationForTask(taskToAdd.name, taskToAdd.time);
             }
 
-            showToast("Task added successfully", "success");
           } catch {
-            showToast("Failed to add task. Please try again.", "error");
+            showToast("Task saved, but its calendar or reminder setup failed.", "error");
           }
         })();
       });
@@ -398,14 +398,15 @@ export function NewTaskModal({
       }}
       showCloseButton={true}
       keyboardOffset={isKeyboardVisible ? keyboardOffset : 0}
-      titleContent={<TitleContent isDark={isDark} nameInputRef={nameInputRef} taskName={taskName} handleTaskNameChange={handleTaskNameChange} />}
+      titleContent={<TitleContent isDark={isDark} nameInputRef={nameInputRef} taskName={taskName} handleTaskNameChange={handleTaskNameChange} onSubmit={handleAddTask} />}
     >
       <ScrollView
         contentContainerStyle={{}}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="none"
       >
-        <Form
+        {/* A plain stack, not a <form>: on web a native submit reloaded the page and lost the task. */}
+        <YStack
           gap={isIpad() ? "$2.5" : "$2.5"}
           px={isIpad() ? 6 : 6}
           pb={12}
@@ -476,15 +477,13 @@ export function NewTaskModal({
             />
           </View>
           {!shouldHideSubmitButton && (
-            <Form.Trigger asChild>
-              <SubmitButton
-                isSubmitting={isSubmitting}
-                preferences={preferences}
-                onPress={handleAddTask}
-              />
-            </Form.Trigger>
+            <SubmitButton
+              isSubmitting={isSubmitting}
+              preferences={preferences}
+              onPress={handleAddTask}
+            />
           )}
-        </Form>
+        </YStack>
       </ScrollView>
     </Base>
   );

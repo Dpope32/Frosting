@@ -15,7 +15,9 @@ import {
   StockDisplay, 
   ActionButton, 
   useStockStyles,
-  renderStockIcon
+  renderStockIcon,
+  AvgCostInput,
+  parseCostInput
 } from '@/components/stocks'
 
 export function EditStockModal() {
@@ -42,6 +44,7 @@ interface EditStockModalContentProps {
 
 export function EditStockModalContent({ open, onOpenChange, stock }: EditStockModalContentProps) {
   const [formData, setFormData] = useState({ ticker: '', quantity: '', name: '' })
+  const [avgCost, setAvgCost] = useState('')
   const [error, setError] = useState('')
   const [stocksInitialized, setStocksInitialized] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -80,8 +83,10 @@ export function EditStockModalContent({ open, onOpenChange, stock }: EditStockMo
         quantity: stock.quantity.toString(),
         name: stock.name
       })
+      setAvgCost(stock.purchasePrice !== undefined ? String(stock.purchasePrice) : '')
     } else {
       setFormData({ ticker: '', quantity: '', name: '' })
+      setAvgCost('')
     }
     setError('')
     setLoading(false)
@@ -127,10 +132,15 @@ export function EditStockModalContent({ open, onOpenChange, stock }: EditStockMo
         return
       }
 
+      // Keep the holding's other fields (createdAt, ...); a blank cost clears it.
+      const { purchasePrice: _previousCost, ...rest } = stock
+      const purchasePrice = parseCostInput(avgCost)
       const updatedStock: Stock = {
+        ...rest,
         symbol: formData.ticker.toUpperCase(),
         quantity: quantityNum,
-        name: formData.name
+        name: formData.name,
+        ...(purchasePrice !== undefined ? { purchasePrice } : {})
       }
 
       const updatedPortfolio = portfolioData.map(s => 
@@ -149,7 +159,7 @@ export function EditStockModalContent({ open, onOpenChange, stock }: EditStockMo
     } finally {
       setLoading(false)
     }
-  }, [formData, stock, onOpenChange, queryClient, showToast, loading])
+  }, [formData, avgCost, stock, onOpenChange, queryClient, showToast, loading])
 
   const handleDelete = useCallback(() => {
     if (!stock || loading) return
@@ -222,7 +232,8 @@ export function EditStockModalContent({ open, onOpenChange, stock }: EditStockMo
   const hasChanges = stock && (
     stock.quantity.toString() !== formData.quantity ||
     stock.symbol !== formData.ticker ||
-    stock.name !== formData.name
+    stock.name !== formData.name ||
+    parseCostInput(avgCost) !== stock.purchasePrice
   )
 
   if (!stock && open) {
@@ -285,7 +296,7 @@ export function EditStockModalContent({ open, onOpenChange, stock }: EditStockMo
             isDark={isDark}
           />
           
-          {hasChanges && (
+          {hasChanges && stock?.quantity.toString() !== formData.quantity && (
             <XStack alignItems="center" gap="$2" mt="$1">
               <MaterialIcons 
                 name="info" 
@@ -302,6 +313,8 @@ export function EditStockModalContent({ open, onOpenChange, stock }: EditStockMo
             </XStack>
           )}
         </YStack>
+
+        <AvgCostInput value={avgCost} onChange={setAvgCost} primaryColor={primaryColor} isDark={isDark} />
         
         <ErrorMessage 
           message={error} 

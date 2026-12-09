@@ -90,8 +90,7 @@ export default function Index() {
           const totalTime = Date.now() - overallStartTime;
           addSyncLog(`⚡ Same device detected - skipping export and sync: ${(totalTime/1000).toFixed(1)}s (${precheckDuration}ms check)`, 'success');
           completeInitialSync();
-          useToastStore.getState().showToast('Already up to date', 'success');
-          return; // Skip export entirely
+          return; // Skip export entirely; nothing changed, so no toast
         }
         
         addSyncLog(`New Data detected on server, syncing...`, 'info');

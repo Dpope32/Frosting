@@ -50,6 +50,27 @@ export const TaskSection = React.memo<TaskSectionProps>(({
 
   // The grid shows at most WEB_VISIBLE_ROWS rows and scrolls; fade the bottom edge while more is below.
   const gridRef = useRef<HTMLDivElement | null>(null)
+  // When each card was first seen; cards that show up after the first render pop in.
+  const firstSeenRef = useRef<Map<string, number> | null>(null)
+  const POP_MS = 450
+  const isFreshCard = (id: string): boolean => {
+    if (!firstSeenRef.current) return false
+    const now = Date.now()
+    const seen = firstSeenRef.current.get(id)
+    if (seen === undefined) {
+      firstSeenRef.current.set(id, now)
+      return true
+    }
+    return now - seen < POP_MS
+  }
+  React.useEffect(() => {
+    if (!isWeb) return
+    if (!firstSeenRef.current) {
+      const now = Date.now() - POP_MS
+      firstSeenRef.current = new Map(todaysTasks.map(t => [t.id, now]))
+    }
+    ensurePopInKeyframes()
+  }, [todaysTasks])
   const [moreBelow, setMoreBelow] = useState(false)
   const updateMoreBelow = React.useCallback(() => {
     const el = gridRef.current
@@ -370,6 +391,7 @@ export const TaskSection = React.memo<TaskSectionProps>(({
                     width: '100%',
                     height: WEB_CARD_HEIGHT,
                     borderRadius: 12,
+                    animation: isFreshCard(task.id) ? `kaiba-pop-in ${POP_MS}ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards` : undefined,
                     outline: isSelected ? '2px solid rgba(219, 208, 198, 0.85)' : 'none',
                     outlineOffset: 1,
                     transition: 'transform 0.2s ease',
@@ -495,3 +517,12 @@ TaskSection.displayName = 'TaskSection'
 const WEB_VISIBLE_ROWS = 3
 const WEB_GRID_GAP = 10
 const WEB_GRID_PADDING = 10
+
+/** Adds the pop-in keyframes to the page once (web only). */
+function ensurePopInKeyframes() {
+  if (typeof document === 'undefined' || document.getElementById('kaiba-pop-in-style')) return
+  const style = document.createElement('style')
+  style.id = 'kaiba-pop-in-style'
+  style.textContent = '@keyframes kaiba-pop-in { 0% { opacity: 0; transform: scale(0.6) translateY(8px); } 60% { opacity: 1; } 100% { opacity: 1; transform: scale(1) translateY(0); } }'
+  document.head.appendChild(style)
+}
